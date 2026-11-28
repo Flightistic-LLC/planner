@@ -16,7 +16,7 @@
   U.tabTitle = function (tab, v) {
     if (tab === 'today') return h.greet() + ', ' + v.name.split(' ')[0];
     if (tab === 'plan') return 'The plan';
-    if (tab === 'food') return 'Food';
+    if (tab === 'diary') return 'Diary';
     if (tab === 'grocery') return 'Grocery';
     if (tab === 'progress') return 'Progress';
     return 'Us';
@@ -24,7 +24,11 @@
   U.tabSub = function (tab, v) {
     if (tab === 'today') return h.prettyDate(ui.date) + ' · ' + v.session.focusLabel + ' · ' + mins(v.session.totalMinutes);
     if (tab === 'plan') return 'Seven days, built around your time';
-    if (tab === 'food') return v.tgt.ok ? kk(v.tgt.intake) + ' kcal · ' + v.tgt.protein.target + ' g protein today' : 'Add your height and age';
+    if (tab === 'diary') {
+      if (!v.tgt.ok) return 'Add your height and age';
+      const b = FIT.LOG.budget(ui.date);
+      return kk(b.eaten) + ' of ' + kk(b.goal) + ' kcal · ' + Math.round(b.totals.p) + ' g protein';
+    }
     if (tab === 'grocery') {
       const l = FIT.GROCERY.list(FIT.GROCERY.weekStart(ui.date), 7);
       return l.toBuy.length ? l.toBuy.length + ' things to buy this week' : 'The kitchen covers this week';
@@ -36,7 +40,7 @@
   U.tabView = function (tab, v) {
     if (tab === 'today') return todayTab(v);
     if (tab === 'plan') return planTab(v);
-    if (tab === 'food') return foodTab(v);
+    if (tab === 'diary') return U.diaryTab(v);
     if (tab === 'grocery') return groceryTab(v);
     if (tab === 'progress') return progressTab(v);
     return usTab(v);
@@ -58,12 +62,33 @@
 
     let out = syncBanner();
     if (v.key === 'towne') out += loveCard(date);
+    out += streakRow(v, date);
     out += checkInCard(v, sum);
     out += sum.locked ? lockedSummary() : summaryCard(v, sum);
     out += workoutCard(v);
     out += mealsCard(v);
     out += partnerStrip(v);
     return out;
+  }
+
+  /* The week at a glance: a filled dot is a day with the diary used. */
+  function streakRow(v, date) {
+    const L = FIT.LOG;
+    const start = N.addDays(date, -6);
+    const n = L.logStreak(date, v.key);
+    let dots = '';
+    for (let i = 0; i < 7; i++) {
+      const d = N.addDays(start, i);
+      const on = L.anythingLogged(d, v.key);
+      const today = d === date;
+      dots += '<div class="daydot' + (on ? ' on' : '') + (today ? ' today' : '') + '">' +
+        '<span class="l">' + h.shortDate(d).charAt(0) + '</span>' +
+        '<span class="d">' + (on ? ICON.check : '') + '</span></div>';
+    }
+    return '<section class="card tight">' +
+      '<div class="row" style="align-items:baseline"><div class="eyebrow" style="flex:1">This week</div>' +
+      '<span class="xs dim">' + (n ? n + '-day logging streak' : 'no streak yet') + '</span></div>' +
+      '<div class="daydots">' + dots + '</div></section>';
   }
 
   /* If the database is refusing, say so where it will actually be seen. */
@@ -800,6 +825,8 @@
         '</section>';
     });
 
+    S.PEOPLE.forEach(function (pk) { out += nutritionReport(S.view(ui.date, pk)); });
+
     out += '<section class="card">' +
       '<header><div><div class="eyebrow">Both of you, same axis</div><h2>Share of the goal closed</h2></div></header>' +
       '<p class="small muted">You weigh different amounts and want different things, so putting both weights on one axis would be meaningless. ' +
@@ -824,6 +851,60 @@
 
     out += sourcesCard();
     return out;
+  }
+
+
+  /* =======================================================================
+     Nutrition report — what was actually eaten, not what was planned
+     ======================================================================= */
+  function nutritionReport(v) {
+    const L = FIT.LOG;
+    const from = N.addDays(ui.date, -6);
+    const r = L.reportRange(from, 7, v.key);
+    const goals = L.macroGoals(v.tgt, v.profile);
+    if (!r.daysLogged) {
+      return '<section class="card"><header><div><div class="eyebrow">Nutrition</div>' +
+        '<h2>Last 7 days</h2></div></header>' +
+        '<p class="small muted">Nothing logged in the diary yet. Log a few days and this fills in: ' +
+        'what you averaged, how the macros split, and which foods are driving each number.</p>' +
+        '<button class="btn sm" data-act="tab" data-v="diary">Open the diary</button></section>';
+    }
+    const kcalGoal = v.tgt.ok ? v.tgt.intake : 0;
+    const diff = r.avg.kcal - kcalGoal;
+
+    let out = '<section class="card">' +
+      '<header><div><div class="eyebrow">Nutrition · ' + r.daysLogged + ' of 7 days logged</div>' +
+      '<h2>' + kk(r.avg.kcal) + ' kcal a day</h2></div>' +
+      '<span class="pill ' + (Math.abs(diff) < kcalGoal * 0.08 ? 'good' : diff > 0 ? 'warning' : 'neutral') + '">' +
+      sgn(diff, 0) + '</span></header>' +
+      '<p class="small muted">Averaged over the days you actually logged, against a ' + kk(kcalGoal) + ' kcal target. ' +
+      'Days with nothing logged are left out rather than counted as zero.</p>' +
+
+      '<div class="grid3" style="margin-top:10px">' +
+        stat('Protein', Math.round(r.avg.p) + ' g', goals ? 'target ' + goals.p : '') +
+        stat('Carbs', Math.round(r.avg.c) + ' g', goals ? 'target ' + goals.c : '') +
+        stat('Fat', Math.round(r.avg.f) + ' g', goals ? 'target ' + goals.f : '') +
+        stat('Fibre', Math.round(r.avg.fib) + ' g', 'DRI ' + v.tgt.fiber) +
+        stat('Sugar', Math.round(r.avg.sug) + ' g', '') +
+        stat('Sodium', kk(r.avg.na), 'limit ' + kk(CDC.SODIUM_LIMIT)) +
+      '</div>' +
+
+      '<div class="hr"></div><div class="eyebrow">Calories a day</div>' +
+      '<div class="legend"><span class="it"><span class="legend-sq" style="background:var(--danil)"></span>protein</span>' +
+      '<span class="it"><span class="legend-sq" style="background:var(--towne)"></span>carbs</span>' +
+      '<span class="it"><span class="legend-sq" style="background:var(--warning)"></span>fat</span>' +
+      '<span class="it"><span class="dash"></span>goal</span></div>' +
+      '<div data-chart=\'{"kind":"macros","person":"' + v.key + '"}\'></div>';
+
+    const fields = [['p', 'protein'], ['c', 'carbohydrate'], ['na', 'sodium'], ['sug', 'sugar']];
+    out += '<div class="hr"></div><div class="eyebrow">Where it is coming from</div>';
+    fields.forEach(function (f) {
+      const top = L.topContributors(from, 7, f[0], v.key, 3);
+      if (!top.length) return;
+      out += '<p class="small" style="margin:8px 0 2px"><b>Most ' + f[1] + ':</b> ' +
+        top.map(function (x) { return esc(x.name) + ' (' + Math.round(x.total) + (f[0] === 'na' ? ' mg' : ' g') + ')'; }).join(', ') + '</p>';
+    });
+    return out + '</section>';
   }
 
   function weightTable(pv, tr) {
@@ -959,6 +1040,7 @@
     if (spec.kind === 'progress') return CH.progress(el, progressSpec());
     if (spec.kind === 'adherence') return CH.bars(el, adherenceSpec(spec.person));
     if (spec.kind === 'cardio') return CH.bars(el, cardioSpec(spec.person));
+    if (spec.kind === 'macros') return CH.stacked(el, macroSpec(spec.person));
   };
 
   function trailingAvg(points, win) {
@@ -1022,6 +1104,33 @@
       });
     }
     return { bars: bars, max: 100, suffix: '%', height: 120, color: 'var(--' + pk + ')' };
+  }
+
+  function macroSpec(pk) {
+    const L = FIT.LOG;
+    const from = N.addDays(ui.date, -6);
+    const r = L.reportRange(from, 7, pk);
+    const tgt = S.view(ui.date, pk).tgt;
+    return {
+      height: 150,
+      reference: tgt.ok ? { value: tgt.intake, label: kk(tgt.intake) + ' kcal goal' } : null,
+      series: [
+        { key: 'p', label: 'protein', color: 'var(--danil)' },
+        { key: 'c', label: 'carbs', color: 'var(--towne)' },
+        { key: 'f', label: 'fat', color: 'var(--warning)' }
+      ],
+      bars: r.rows.map(function (row, i) {
+        const kc = { p: row.totals.p * 4, c: row.totals.c * 4, f: row.totals.f * 9 };
+        return {
+          label: h.shortDate(row.date),
+          parts: kc,
+          total: Math.round(kc.p + kc.c + kc.f),
+          text: row.logged ? kk(row.totals.kcal) + ' kcal \u00b7 ' + Math.round(row.totals.p) + ' P / ' +
+            Math.round(row.totals.c) + ' C / ' + Math.round(row.totals.f) + ' F' : 'nothing logged',
+          tick: (i === 0 || i === 6) ? h.dayOnly(row.date) : ''
+        };
+      })
+    };
   }
 
   function cardioSpec(pk) {
@@ -1108,6 +1217,15 @@
             '<span class="check">' + ICON.plus + '</span><span class="body"><span class="ttl">' + esc(t) + '</span></span></button>';
         }).join('');
     }
+    if (sheet.name === 'goals') return '<h2>Goals &amp; targets</h2>' + foodTab(S.view(ui.date));
+    if (sheet.name === 'addfood') return U.addFoodSheet();
+    if (sheet.name === 'portion') return U.portionSheet();
+    if (sheet.name === 'myfoods') return U.myFoodsSheet();
+    if (sheet.name === 'newfood') return U.newFoodSheet();
+    if (sheet.name === 'recipes') return U.recipesSheet();
+    if (sheet.name === 'recipebuild') return U.recipeBuildSheet();
+    if (sheet.name === 'exercise') return U.exerciseSheet();
+    if (sheet.name === 'macrogoals') return U.macroGoalsSheet();
     if (sheet.name === 'backup') return backupSheet();
     if (sheet.name === 'pantry') return pantrySheet();
     if (sheet.name === 'low') return lowSheet();
@@ -1184,7 +1302,7 @@
 
       '<div class="card tight"><div class="eyebrow">Your plan</div>' +
       '<button class="btn sm" data-act="sheet" data-v="profile">Height, age, goal, gym time</button> ' +
-      '<button class="btn sm" data-act="tab-close" data-v="food">Food list</button></div>' +
+      '<button class="btn sm" data-act="sheet" data-v="goals">Food list &amp; targets</button></div>' +
 
       (v.data.adjust && v.data.adjust.history && v.data.adjust.history.length
         ? '<div class="card tight"><div class="eyebrow">Plan changes the coach has made</div><ul class="feed">' +

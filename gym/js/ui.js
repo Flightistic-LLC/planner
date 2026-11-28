@@ -41,13 +41,15 @@ FIT.UI = FIT.UI || {};
     copy: svg('<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M15 5.5A2.5 2.5 0 0 0 12.5 3h-7A2.5 2.5 0 0 0 3 5.5v7A2.5 2.5 0 0 0 5.5 15"/>'),
     exit: svg('<path d="M15 12H3M7 8l-4 4 4 4M13 3h5a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-5"/>'),
     cart: svg('<circle cx="9.5" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.2l2.6 12.2a1.6 1.6 0 0 0 1.6 1.3h8.7a1.6 1.6 0 0 0 1.6-1.3L21 7H6"/>'),
+    book: svg('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H19v15H5.5A1.5 1.5 0 0 0 4 19.5Z"/><path d="M4 19.5A1.5 1.5 0 0 1 5.5 18H19v3H5.5A1.5 1.5 0 0 1 4 19.5ZM8 7.5h7M8 11h7"/>'),
+    scan: svg('<path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16M7 12h10"/>'),
     minus: svg('<path d="M5 12h14"/>')
   };
 
   const TABS = [
     { k: 'today', label: 'Today', icon: ICON.today },
     { k: 'plan', label: 'Plan', icon: ICON.plan },
-    { k: 'food', label: 'Food', icon: ICON.food },
+    { k: 'diary', label: 'Diary', icon: ICON.book },
     { k: 'grocery', label: 'Grocery', icon: ICON.cart },
     { k: 'progress', label: 'Progress', icon: ICON.chart },
     { k: 'us', label: 'Us', icon: ICON.us }
@@ -99,6 +101,7 @@ FIT.UI = FIT.UI || {};
     root = el;
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
+    document.addEventListener('input', onInput);
     document.addEventListener('submit', onSubmit);
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && ui.sheet) { ui.sheet = null; render(); }
@@ -462,6 +465,13 @@ FIT.UI = FIT.UI || {};
     if (!fn) return;
     e.preventDefault();
     fn(t, e);
+  }
+
+  function onInput(e) {
+    const t = e.target.closest('[data-input]');
+    if (!t) return;
+    const fn = U.acts[t.getAttribute('data-input')];
+    if (fn) fn(t, e);
   }
 
   function onChange(e) {

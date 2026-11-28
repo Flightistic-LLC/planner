@@ -77,9 +77,9 @@ FIT.FOODS = (() => {
     pizza_slice:    { name: 'Cheese pizza, slice',                  unit: 'slice', g: 107, kcal: 285, p: 12, c: 36, f: 10, na: 640, fib: 2.5, int: true, tags: ['carb'], pkg: { label: 'frozen pizza', units: 6 } },
 
     /* ---- the things Towne added herself ---- */
-    banza_penne:    { name: 'Banza chickpea penne (dry)',           unit: 'serving', g: 56, kcal: 190, p: 12, c: 33, f: 3.5, na: 60, fib: 5, half: true,
+    banza_penne:    { name: 'Banza chickpea penne (dry)',           unit: 'serving', g: 56, kcal: 190, p: 11, c: 34, f: 3, na: 110, fib: 7, sug: 1, half: true,
                       tags: ['carb', 'protein', 'fiber'], pkg: { label: '8 oz box', units: 4 },
-                      note: 'Pasta that carries real protein \u2014 12 g a serving against 6 g for normal penne. Cook it a minute less than the box says.' },
+                      note: 'Pasta that carries real protein \u2014 11 g a serving against 6 g for normal penne, plus 7 g of fibre. Cook it a minute less than the box says.' },
     banza_rice:     { name: 'Banza chickpea rice (dry)',            unit: 'serving', g: 50, kcal: 170, p: 11, c: 30, f: 3, na: 180, fib: 5, half: true, est: true,
                       tags: ['carb', 'protein', 'fiber'], pkg: { label: '8 oz box', units: 4 },
                       note: 'Swaps straight in for white rice and brings 11 g of protein and 5 g of fiber with it. Sodium varies a lot by flavour \u2014 check your box.' },

@@ -264,6 +264,85 @@ FIT.CHARTS = (() => {
     return () => {};
   }
 
+
+  /* =======================================================================
+     Stacked bars — calories a day, split by where they came from.
+     Segments are separated by a 2px surface gap so adjacent fills never
+     blur into one block.
+     ======================================================================= */
+  function stacked(el, o) {
+    const { ctx, cv, tip, w, h } = setup(el, o.height || 150);
+    const padL = 36, padR = 10, padT = 10, padB = 20;
+    const ink3 = tok('--ink-3'), grid = tok('--grid'), surface = tok('--surface');
+    const data = o.bars || [];
+    if (!data.length) { ctx.fillStyle = ink3; ctx.fillText('No data yet.', padL, h / 2); return () => {}; }
+
+    const top = Math.max(o.reference ? o.reference.value : 0, ...data.map(b => b.total)) || 1;
+    const sc = niceScale(0, top * 1.08, 3);
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const gap = 3;
+    const bw = Math.max(6, plotW / data.length - gap);
+    const Y = (v) => padT + (1 - v / sc.hi) * plotH;
+
+    ctx.lineWidth = 1; ctx.strokeStyle = grid; ctx.fillStyle = ink3; ctx.textAlign = 'right';
+    for (let v = 0; v <= sc.hi + 1e-6; v += sc.step) {
+      const y = Math.round(Y(v)) + .5;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+      ctx.fillText(String(Math.round(v)), padL - 6, y + 3.5);
+    }
+
+    const series = o.series || [];
+    data.forEach((b, i) => {
+      const x = padL + i * (bw + gap);
+      let acc = 0;
+      if (!b.total) {
+        ctx.fillStyle = ink3; ctx.globalAlpha = .18;
+        ctx.fillRect(x, padT + plotH - 2, bw, 2); ctx.globalAlpha = 1;
+        return;
+      }
+      series.forEach((s) => {
+        const val = (b.parts && b.parts[s.key]) || 0;
+        if (val <= 0) return;
+        const y0 = Y(acc), y1 = Y(acc + val);
+        const hh = Math.max(1, y0 - y1);
+        ctx.fillStyle = resolveColor(s.color);
+        ctx.fillRect(x, y1, bw, hh);
+        /* 2px gap on top of each segment so fills stay separable */
+        ctx.fillStyle = surface;
+        ctx.fillRect(x, y1, bw, Math.min(2, hh));
+        acc += val;
+      });
+    });
+
+    if (o.reference) {
+      ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = tok('--axis'); ctx.lineWidth = 2;
+      const y = Y(o.reference.value);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = ink3; ctx.textAlign = 'left';
+      ctx.fillText(o.reference.label, padL + 2, Math.max(padT + 9, y - 4));
+    }
+
+    ctx.fillStyle = ink3; ctx.textAlign = 'center'; ctx.font = '10px ' + tok('--font', 'system-ui');
+    data.forEach((b, i) => { if (b.tick) ctx.fillText(b.tick, padL + i * (bw + gap) + bw / 2, h - 6); });
+
+    const hit = (ev) => {
+      const r = cv.getBoundingClientRect();
+      const px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+      const i = Math.floor((px - padL) / (bw + gap));
+      const b = data[i];
+      if (!b) { tip.classList.remove('on'); return; }
+      tip.innerHTML = '<b>' + b.label + '</b> &nbsp;' + (b.text != null ? b.text : b.total);
+      tip.classList.add('on');
+      tip.style.left = Math.max(2, Math.min(el.clientWidth - tip.offsetWidth - 2,
+        padL + i * (bw + gap) + bw / 2 - tip.offsetWidth / 2)) + 'px';
+      tip.style.top = Math.max(0, Y(b.total) - 34) + 'px';
+    };
+    cv.addEventListener('pointermove', hit);
+    cv.addEventListener('pointerdown', hit);
+    cv.addEventListener('pointerleave', () => tip.classList.remove('on'));
+    return () => {};
+  }
+
   function roundTop(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x, y + h);
@@ -286,5 +365,5 @@ FIT.CHARTS = (() => {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawAll);
   } catch (e) {}
 
-  return { weight, progress, bars, resolveColor, register, redrawAll, clearRegistry, fmtShort };
+  return { weight, progress, bars, stacked, resolveColor, register, redrawAll, clearRegistry, fmtShort };
 })();

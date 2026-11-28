@@ -34,6 +34,9 @@ FIT.STORE = (() => {
 
   const DISPLAY = { danil: 'Danil', towne: 'Towne' };
 
+  /* short unique id for diary entries, custom foods and recipes */
+  const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+
   /* ---- the two profiles, seeded from what Danil asked for ---- */
   function defaultProfile(person) {
     const today = N.todayStr();
@@ -66,7 +69,8 @@ FIT.STORE = (() => {
       adjust: { kcal: 0, cardio: 0, at: null, reason: '', history: [] },
       allowedFoods: person === 'towne' ? FIT.FOODS.TOWNE_CORE.slice() : FIT.FOODS.ALL_IDS.slice(),
       coreVersion: FIT.FOODS.CORE_VERSION,
-      pantry: {}, nudgesOut: [], seen: {}, updatedAt: 0
+      pantry: {}, customFoods: {}, recipes: {}, favs: [],
+      nudgesOut: [], seen: {}, updatedAt: 0
     };
   }
 
@@ -116,6 +120,9 @@ FIT.STORE = (() => {
       adjust: { ...b.adjust, ...(d.adjust || {}) },
       allowedFoods: Array.isArray(d.allowedFoods) ? d.allowedFoods : b.allowedFoods,
       pantry: (d.pantry && typeof d.pantry === 'object') ? d.pantry : {},
+      customFoods: (d.customFoods && typeof d.customFoods === 'object') ? d.customFoods : {},
+      recipes: (d.recipes && typeof d.recipes === 'object') ? d.recipes : {},
+      favs: Array.isArray(d.favs) ? d.favs : [],
       nudgesOut: Array.isArray(d.nudgesOut) ? d.nudgesOut : [],
       seen: d.seen || {}, v: SCHEMA, person
     };
@@ -249,7 +256,9 @@ FIT.STORE = (() => {
   /** How much a single day's record actually holds. */
   function dayScore(r) {
     if (!r || typeof r !== 'object') return -1;
-    return (r.w > 0 ? 4 : 0) +
+    const logged = r.log ? ['b', 'l', 'd', 's'].reduce((n, m) => n + ((r.log[m] || []).length), 0) : 0;
+    return logged * 2 + (r.water ? 1 : 0) + ((r.exercise || []).length) +
+      (r.w > 0 ? 4 : 0) +
       (r.meals ? Object.keys(r.meals).length : 0) +
       (r.workout && r.workout.done ? 3 : 0) +
       (r.workout && r.workout.completed ? r.workout.completed.length * 0.1 : 0) +
@@ -278,6 +287,20 @@ FIT.STORE = (() => {
       const x = L.pantry[k], y = R.pantry[k];
       if (!y || (x.at || 0) > (y.at || 0)) out.pantry[k] = x;
     }
+
+    /* custom foods and recipes union; the later edit of a shared id wins */
+    out.customFoods = { ...(R.customFoods || {}) };
+    for (const k of Object.keys(L.customFoods || {})) {
+      const x = L.customFoods[k], y = R.customFoods[k];
+      if (!y || (x.at || 0) > (y.at || 0)) out.customFoods[k] = x;
+    }
+    out.recipes = { ...(R.recipes || {}) };
+    for (const k of Object.keys(L.recipes || {})) {
+      const x = L.recipes[k], y = R.recipes[k];
+      if (!y || (x.at || 0) > (y.at || 0)) out.recipes[k] = x;
+    }
+    out.favs = (R.favs || []).slice();
+    (L.favs || []).forEach(id => { if (out.favs.indexOf(id) < 0) out.favs.push(id); });
 
     out.allowedFoods = (R.allowedFoods || []).slice();
     (L.allowedFoods || []).forEach(id => { if (out.allowedFoods.indexOf(id) < 0) out.allowedFoods.push(id); });
@@ -507,6 +530,163 @@ service cloud.firestore {
     return after;
   }
 
+
+  /* =======================================================================
+     The food diary
+     ======================================================================= */
+  function ensureLog(dateStr) {
+    const rec = ensureDay(dateStr);
+    rec.log = rec.log || {};
+    ['b', 'l', 'd', 's'].forEach(m => { if (!Array.isArray(rec.log[m])) rec.log[m] = []; });
+    return rec.log;
+  }
+
+  function addEntries(dateStr, meal, entries) {
+    if (!entries || !entries.length) return 0;
+    const log = ensureLog(dateStr);
+    entries.forEach(e => log[meal].push({ ...e, id: uid() }));
+    /* eating it takes it out of the kitchen, same as ticking a planned meal */
+    consume(entries.filter(e => e.k && e.src !== 'quick' && e.src !== 'recipe')
+      .map(e => ({ id: e.k, q: baseQty(e) })), -1);
+    touch();
+    return entries.length;
+  }
+
+  /** An entry's quantity back in the food's own unit, for stock accounting. */
+  function baseQty(e) {
+    const f = FIT.FOODS.items[e.k];
+    if (!f) return 0;
+    const us = FIT.LOG.units(f);
+    const u = us.find(x => x.l === e.u);
+    return (+e.q || 0) * (u ? u.m : 1);
+  }
+
+  function removeEntry(dateStr, meal, entryId) {
+    const log = ensureLog(dateStr);
+    const i = log[meal].findIndex(e => e.id === entryId);
+    if (i < 0) return false;
+    const [gone] = log[meal].splice(i, 1);
+    if (gone && gone.k && gone.src !== 'quick' && gone.src !== 'recipe') {
+      consume([{ id: gone.k, q: baseQty(gone) }], +1);
+    }
+    touch();
+    return true;
+  }
+
+  function updateEntry(dateStr, meal, entryId, fresh) {
+    const log = ensureLog(dateStr);
+    const i = log[meal].findIndex(e => e.id === entryId);
+    if (i < 0) return false;
+    const old = log[meal][i];
+    if (old.k && old.src !== 'quick' && old.src !== 'recipe') consume([{ id: old.k, q: baseQty(old) }], +1);
+    log[meal][i] = { ...fresh, id: entryId };
+    if (fresh.k && fresh.src !== 'quick' && fresh.src !== 'recipe') consume([{ id: fresh.k, q: baseQty(fresh) }], -1);
+    touch();
+    return true;
+  }
+
+  function moveEntry(dateStr, fromMeal, entryId, toMeal) {
+    const log = ensureLog(dateStr);
+    const i = log[fromMeal].findIndex(e => e.id === entryId);
+    if (i < 0 || fromMeal === toMeal) return false;
+    const [e] = log[fromMeal].splice(i, 1);
+    log[toMeal].push(e);
+    touch();
+    return true;
+  }
+
+  function clearMeal(dateStr, meal) {
+    const log = ensureLog(dateStr);
+    log[meal].slice().forEach(e => {
+      if (e.k && e.src !== 'quick' && e.src !== 'recipe') consume([{ id: e.k, q: baseQty(e) }], +1);
+    });
+    log[meal] = [];
+    touch();
+  }
+
+  function copyDay(fromDate, toDate, meal) {
+    const src = FIT.LOG.dayLog(fromDate);
+    const meals = meal ? [meal] : ['b', 'l', 'd', 's'];
+    let n = 0;
+    meals.forEach(m => {
+      const list = (src[m] || []).map(e => { const c = { ...e }; delete c.id; c.at = Date.now(); return c; });
+      n += addEntries(toDate, m, list);
+    });
+    return n;
+  }
+
+  /* ---- water ---- */
+  function setWater(dateStr, cups) {
+    const rec = ensureDay(dateStr);
+    const v = Math.max(0, Math.min(40, Math.round(+cups)));
+    if (v) rec.water = v; else delete rec.water;
+    touch();
+    return v;
+  }
+
+  /* ---- exercise logged on top of the plan ---- */
+  function addExercise(dateStr, item) {
+    const rec = ensureDay(dateStr);
+    rec.exercise = rec.exercise || [];
+    rec.exercise.push({ ...item, id: uid(), at: Date.now() });
+    touch();
+  }
+  function removeExercise(dateStr, exId) {
+    const rec = ensureDay(dateStr);
+    rec.exercise = (rec.exercise || []).filter(x => x.id !== exId);
+    if (!rec.exercise.length) delete rec.exercise;
+    touch();
+  }
+
+  /* ---- custom foods ---- */
+  function saveCustomFood(food, existingId) {
+    const d = me();
+    d.customFoods = d.customFoods || {};
+    const id = existingId || ('cf_' + uid());
+    d.customFoods[id] = { ...food, custom: true, at: Date.now() };
+    touch();
+    return id;
+  }
+  function deleteCustomFood(id) {
+    const d = me();
+    if (d.customFoods) delete d.customFoods[id];
+    touch();
+  }
+
+  /* ---- recipes ---- */
+  function saveRecipe(recipe, existingId) {
+    const d = me();
+    d.recipes = d.recipes || {};
+    const id = existingId || ('rc_' + uid());
+    d.recipes[id] = { ...recipe, at: Date.now() };
+    touch();
+    return id;
+  }
+  function deleteRecipe(id) {
+    const d = me();
+    if (d.recipes) delete d.recipes[id];
+    touch();
+  }
+
+  /* ---- favourites ---- */
+  function toggleFav(foodId) {
+    const d = me();
+    d.favs = d.favs || [];
+    const i = d.favs.indexOf(foodId);
+    if (i >= 0) d.favs.splice(i, 1); else d.favs.push(foodId);
+    touch();
+    return i < 0;
+  }
+  const isFav = (foodId) => (me().favs || []).indexOf(foodId) >= 0;
+
+  function setMacroPct(p, c, f) {
+    const tot = (+p) + (+c) + (+f);
+    if (Math.round(tot) !== 100) return { ok: false, error: 'The three have to add up to 100%. Yours come to ' + Math.round(tot) + '%.' };
+    setProfile({ macroPct: { p: +p, c: +c, f: +f } });
+    return { ok: true };
+  }
+  function clearMacroPct() { setProfile({ macroPct: null }); }
+
   /* ---- the kitchen ---- */
   function setStock(foodId, units) {
     const d = me();
@@ -716,6 +896,10 @@ service cloud.firestore {
     me, other, partnerKey, person, day, ensureDay, view, latestWeight, sessionsByDate,
     setWeight, setWaist, toggleMeal, setMealChoice, setBudget, setMode,
     setExtra, setStock, setLow, clearStock, pantry,
+    addEntries, removeEntry, updateEntry, moveEntry, clearMeal, copyDay,
+    setWater, addExercise, removeExercise,
+    saveCustomFood, deleteCustomFood, saveRecipe, deleteRecipe,
+    toggleFav, isFav, setMacroPct, clearMacroPct,
     toggleExercise, completeWorkout, logLift, setProfile, setAllowedFoods, toggleFood,
     applyAdjustment, sendNudge, markSeen, incomingNudges, setPref, defaultProfile, blank,
     mergeDocs, exportText, importText, newDays
