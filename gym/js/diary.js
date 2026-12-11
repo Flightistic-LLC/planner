@@ -245,13 +245,14 @@
      ======================================================================= */
   U.addFoodSheet = function () {
     const tab = find.tab;
-    const tabs = [['search', 'Search'], ['recent', 'Recent'], ['fav', 'Favourites'], ['scan', 'Scan'], ['quick', 'Quick add']];
+    const tabs = [['search', 'Search'], ['recent', 'Recent'], ['fav', 'Favourites'], ['scan', 'Scan'], ['photo', 'Photo'], ['quick', 'Quick add']];
     let body = '';
 
     if (tab === 'search') body = searchPane();
     else if (tab === 'recent') body = recentPane();
     else if (tab === 'fav') body = favPane();
     else if (tab === 'scan') body = scanPane();
+    else if (tab === 'photo') body = photoPane();
     else body = quickPane();
 
     return '<h2>Add to ' + L.MEAL_LABEL[find.meal].toLowerCase() + '</h2>' +
@@ -364,6 +365,64 @@
     return out;
   }
 
+
+  /* ---------------- photo estimate ---------------- */
+  const photo = { busy: false, msg: '', err: false, result: null, preview: '' };
+  U.diary.photo = photo;
+
+  function photoPane() {
+    const V = FIT.VISION;
+    let out = '<div style="margin-top:12px">';
+
+    if (!V.configured()) {
+      out += '<div class="banner neutral"><span class="ic">' + ICON.info + '</span><div>' +
+        '<b>Needs a Claude API key.</b> Photo estimates are done by Claude, and with no server behind this app ' +
+        'the key has to be your own. Settings \u2192 Photo estimates walks through it \u2014 about two minutes, ' +
+        'and it costs you a cent or two per photo.</div></div>' +
+        '<button class="btn primary full" data-act="sheet" data-v="visionsetup" style="margin-top:10px">Set it up</button>';
+      return out + '</div>';
+    }
+    if (photo.result) return out + photoReview() + '</div>';
+
+    out += '<p class="small muted">Take a picture of the plate. You get an estimate you can edit before anything is logged.</p>' +
+      '<label class="btn primary full" style="margin-top:8px">' + ICON.camera + ' Take or choose a photo' +
+      '<input type="file" accept="image/*" capture="environment" class="sr" data-input="photo-file"></label>';
+    if (photo.preview) out += '<img src="' + photo.preview + '" alt="" style="width:100%;border-radius:var(--radius);margin-top:12px">';
+    if (photo.busy) out += '<p class="small" style="margin-top:10px">Reading the photo\u2026 this takes a few seconds.</p>';
+    if (photo.msg) out += '<div class="banner ' + (photo.err ? 'warning' : 'neutral') + '" style="margin-top:10px">' +
+      '<span class="ic">' + (photo.err ? ICON.alert : ICON.info) + '</span><div>' + esc(photo.msg) + '</div></div>';
+    out += '<p class="xs dim" style="margin-top:12px">An estimate from a picture is a guess, and the things it cannot see \u2014 ' +
+      'oil, butter, dressing \u2014 move calories more than portion size does. Scanning the barcode or weighing it is always closer.</p>';
+    return out + '</div>';
+  }
+
+  function photoReview() {
+    const r = photo.result;
+    const total = r.items.reduce(function (a, b) { return a + b.kcal; }, 0);
+    const conf = { high: 'good', medium: 'warning', low: 'serious' };
+    let out = '<img src="' + r.dataUrl + '" alt="" style="width:100%;border-radius:var(--radius)">' +
+      '<div class="row" style="align-items:baseline;margin-top:12px">' +
+      '<div class="eyebrow" style="flex:1">Estimated \u00b7 ' + r.items.length + ' item' + (r.items.length === 1 ? '' : 's') + '</div>' +
+      '<b class="num">' + kk(total) + ' kcal</b></div>';
+    if (r.note) out += '<p class="small muted" style="margin-top:6px">' + esc(r.note) + '</p>';
+    out += r.items.map(function (it, i) {
+      return '<div class="logrow"><div class="body">' +
+        '<div class="ttl">' + esc(it.name) + ' <span class="pill ' + (conf[it.confidence] || 'neutral') +
+        '" style="padding:2px 7px;font-size:.66rem">' + it.confidence + '</span></div>' +
+        '<div class="xs dim">' + esc(it.portion) + (it.grams ? ' \u00b7 about ' + it.grams + ' g' : '') +
+        ' \u00b7 ' + Math.round(it.p) + ' P / ' + Math.round(it.c) + ' C / ' + Math.round(it.f) + ' F</div></div>' +
+        '<div class="kc num">' + kk(it.kcal) + '</div>' +
+        '<button class="iconbtn" data-act="photo-drop" data-i="' + i + '" aria-label="Remove">' + ICON.close + '</button></div>';
+    }).join('');
+    out += '<div class="banner warning" style="margin-top:12px"><span class="ic">' + ICON.alert + '</span><div>' +
+      '<b>Check these before logging.</b> Anything marked <i>low</i> is a guess about something the camera cannot see.</div></div>' +
+      '<div class="row wrap" style="margin-top:10px">' +
+        '<button class="btn primary" data-act="photo-log">Log all ' + r.items.length + ' to ' + L.MEAL_LABEL[find.meal].toLowerCase() + '</button>' +
+        '<button class="btn" data-act="photo-reset">Start over</button>' +
+      '</div>';
+    return out;
+  }
+
   function quickPane() {
     return '<form data-form="quickadd" style="margin-top:14px">' +
       '<p class="small muted">For food you cannot be bothered to look up. Calories are required; the rest is optional.</p>' +
@@ -428,6 +487,60 @@
   /* =======================================================================
      My foods / recipes / exercise / goals sheets
      ======================================================================= */
+
+  U.visionSetupSheet = function () {
+    const V = FIT.VISION;
+    const cur = V.key();
+    return '<h2>Photo estimates</h2>' +
+      '<p class="small muted">Point the camera at a plate and get calories back. It is done by Claude, ' +
+      'and because this app has no server of its own, it uses <b>your</b> API key.</p>' +
+      '<div class="banner neutral"><span class="ic">' + ICON.info + '</span><div>' +
+      '<b>What this means, plainly.</b> The key is stored in your planner document and on this phone, and ' +
+      'sent straight to Anthropic from your browser. Only you and ' + esc(S.DISPLAY[S.partnerKey()]) +
+      ' can read that document. Each photo costs you a cent or two on your own Anthropic bill.</div></div>' +
+      '<div class="card tight"><div class="eyebrow">Getting a key</div>' +
+      '<p class="small" style="margin:6px 0">Make one at <b>console.anthropic.com</b> \u2192 API keys, then paste it below.</p>' +
+      '<form data-form="visionkey">' +
+      '<div class="field"><label for="vkKey">API key</label>' +
+      '<input id="vkKey" name="key" type="password" autocomplete="off" spellcheck="false" ' +
+      'placeholder="' + (cur ? 'saved \u2014 paste a new one to replace it' : 'sk-ant-\u2026') + '"></div>' +
+      '<div class="field"><label for="vkModel">Which model</label><select id="vkModel" name="model">' +
+        V.MODELS.map(function (m) {
+          return '<option value="' + m.id + '"' + (m.id === V.model() ? ' selected' : '') + '>' +
+            esc(m.label) + ' \u2014 ' + esc(m.note) + '</option>';
+        }).join('') + '</select></div>' +
+      '<button class="btn primary full" type="submit">Save</button></form>' +
+      (cur ? '<button class="btn full danger" data-act="vision-forget" style="margin-top:10px">Remove the key</button>' : '') +
+      '</div>' +
+      '<p class="xs dim">A photo estimate is the least accurate thing in this app. Use it when the alternative is ' +
+      'logging nothing at all \u2014 a barcode or a scale beats it every time.</p>';
+  };
+
+  U.calorieGoalSheet = function () {
+    const v = S.view(ui.date);
+    const t = v.tgt;
+    if (!t.ok) return '<h2>Add your height and age first</h2>';
+    return '<h2>Your calorie goal</h2>' +
+      '<p class="small muted">The app works one out from your weight, your goal and the day\u2019s workout. ' +
+      'You can override it with your own number.</p>' +
+      '<div class="grid2" style="margin-top:10px">' +
+        '<div class="stat"><div class="k">Worked out</div><div class="v num">' + kk(t.computedIntake) + '</div>' +
+        '<div class="n">maintenance ' + kk(t.maintenance) + '</div></div>' +
+        '<div class="stat"><div class="k">In use now</div><div class="v num">' + kk(t.intake) + '</div>' +
+        '<div class="n">' + (t.custom ? 'yours' : 'the calculated one') + '</div></div>' +
+      '</div>' +
+      (t.custom ? '<div class="banner ' + (t.belowFloor ? 'critical' : t.aboveMaintenance ? 'warning' : 'neutral') + '">' +
+        '<span class="ic">' + (t.belowFloor ? ICON.alert : ICON.info) + '</span><div>' + esc(t.customNote) + '</div></div>' : '') +
+      '<form data-form="caloriegoal" style="margin-top:4px">' +
+      '<div class="field"><label for="cgVal">Your goal (kcal a day)</label>' +
+      '<input id="cgVal" name="goal" type="number" min="800" max="6000" inputmode="numeric" ' +
+      'value="' + (t.custom ? t.customGoal : '') + '" placeholder="' + t.computedIntake + '"></div>' +
+      '<button class="btn primary full" type="submit">Use this number</button></form>' +
+      (t.custom ? '<button class="btn full" data-act="goal-auto" style="margin-top:10px">Go back to the calculated goal</button>' : '') +
+      '<p class="xs dim" style="margin-top:12px">Setting it yourself is allowed and the app will not argue past one honest sentence. ' +
+      'What it will not do is pretend a very low number is fine: below ' + t.floor + ' kcal it says so every time.</p>';
+  };
+
   U.myFoodsSheet = function () {
     const cf = L.customFoods();
     const ids = Object.keys(cf);
@@ -577,6 +690,42 @@
       U.updatePortionPreview();
     },
 
+    'photo-file': function (t) {
+      const f = t.files && t.files[0];
+      if (!f) return;
+      const ph = U.diary.photo;
+      ph.busy = true; ph.msg = ''; ph.err = false; ph.result = null; ph.preview = '';
+      render();
+      FIT.VISION.shrink(f, 1024).then(function (img) { ph.preview = img.dataUrl; render(); }).catch(function () {});
+      FIT.VISION.estimate(f).then(function (r) {
+        ph.busy = false;
+        if (r.ok) { ph.result = r; ph.msg = ''; } else { ph.err = true; ph.msg = r.error; }
+        render();
+      });
+    },
+    'photo-drop': function (t) {
+      const ph = U.diary.photo;
+      if (!ph.result) return;
+      ph.result.items.splice(+t.getAttribute('data-i'), 1);
+      if (!ph.result.items.length) ph.result = null;
+      render();
+    },
+    'photo-reset': function () {
+      const ph = U.diary.photo;
+      ph.result = null; ph.preview = ''; ph.msg = ''; ph.busy = false; render();
+    },
+    'photo-log': function () {
+      const ph = U.diary.photo;
+      if (!ph.result) return;
+      const entries = ph.result.items.map(FIT.VISION.toEntry);
+      S.addEntries(ui.date, find.meal, entries);
+      const n = entries.length;
+      ph.result = null; ph.preview = ''; ph.msg = '';
+      ui.sheet = null; render();
+      toast('Logged ' + n + ' item' + (n === 1 ? '' : 's') + ' \u2014 tap any to correct it.', 4200);
+    },
+    'vision-forget': function () { S.setProfile({ anthropicKey: '' }); render(); toast('Key removed.'); },
+    'goal-auto': function () { S.setProfile({ customGoal: 0 }); ui.sheet = null; render(); toast('Back to the calculated goal.'); },
     'add-food': function (t) {
       find.meal = t.getAttribute('data-m') || 'b';
       find.tab = 'search'; find.q = ''; find.results = []; find.online = []; find.msg = '';
@@ -731,6 +880,29 @@
   }
 
   Object.assign(U.forms, {
+    visionkey: function (data) {
+      const k = String(data.key || '').trim();
+      const patch = { visionModel: data.model || FIT.VISION.DEFAULT_MODEL };
+      if (k) {
+        if (!/^sk-ant-/.test(k)) { toast('An Anthropic key starts with sk-ant-.', 4000); return; }
+        patch.anthropicKey = k;
+      }
+      S.setProfile(patch);
+      ui.sheet = null; render();
+      toast(k ? 'Saved. The Photo tab is live.' : 'Model saved.');
+    },
+
+    caloriegoal: function (data) {
+      const raw = String(data.goal || '').trim();
+      if (!raw) { S.setProfile({ customGoal: 0 }); ui.sheet = null; render(); toast('Back to the calculated goal.'); return; }
+      const g = Math.round(+raw);
+      if (!(g >= 800 && g <= 6000)) { toast('Pick something between 800 and 6000.'); return; }
+      S.setProfile({ customGoal: g });
+      render();
+      const t = S.view(ui.date).tgt;
+      toast(t.belowFloor ? 'Set to ' + g + '. Read the warning above it.' : 'Goal set to ' + g + ' kcal.', 4200);
+    },
+
     find: async function (data) {
       find.q = String(data.q || '').trim();
       find.results = find.q ? L.searchAll(find.q, null, 25) : [];

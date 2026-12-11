@@ -200,6 +200,7 @@ FIT.CDC = (() => {
     swim:          { label: 'Swimming laps, freestyle',       src: 'met', met: 5.8,  intensity: 'moderate' },
     jump_rope:     { label: 'Jump rope, moderate',            src: 'met', met: 10.0, intensity: 'vigorous' },
     bike_outdoor:  { label: 'Cycling outside, 10–12 mph',src: 'met', met: 6.8,  intensity: 'moderate' },
+    home_circuit:  { label: 'Home circuit, bodyweight',       src: 'met', met: 5.0,  intensity: 'moderate' },
     stretch:       { label: 'Stretching / mobility',          src: 'met', met: 2.3,  intensity: 'light' },
     foam_roll:     { label: 'Foam rolling',                   src: 'met', met: 2.3,  intensity: 'light' }
   };

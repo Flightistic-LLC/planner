@@ -70,6 +70,7 @@ FIT.STORE = (() => {
       allowedFoods: person === 'towne' ? FIT.FOODS.TOWNE_CORE.slice() : FIT.FOODS.ALL_IDS.slice(),
       coreVersion: FIT.FOODS.CORE_VERSION,
       pantry: {}, customFoods: {}, recipes: {}, favs: [],
+      classes: {}, grades: {}, letters: {}, place: null,
       nudgesOut: [], seen: {}, updatedAt: 0
     };
   }
@@ -123,6 +124,10 @@ FIT.STORE = (() => {
       customFoods: (d.customFoods && typeof d.customFoods === 'object') ? d.customFoods : {},
       recipes: (d.recipes && typeof d.recipes === 'object') ? d.recipes : {},
       favs: Array.isArray(d.favs) ? d.favs : [],
+      classes: (d.classes && typeof d.classes === 'object') ? d.classes : {},
+      grades: (d.grades && typeof d.grades === 'object') ? d.grades : {},
+      letters: (d.letters && typeof d.letters === 'object') ? d.letters : {},
+      place: (d.place && typeof d.place === 'object') ? d.place : null,
       nudgesOut: Array.isArray(d.nudgesOut) ? d.nudgesOut : [],
       seen: d.seen || {}, v: SCHEMA, person
     };
@@ -333,6 +338,39 @@ FIT.STORE = (() => {
       seenH.add(key); return true;
     }).sort((x, y) => (x.at < y.at ? -1 : 1));
 
+    /* classes union, the later edit of a shared id winning */
+    out.classes = { ...(R.classes || {}) };
+    for (const k of Object.keys(L.classes || {})) {
+      const x = L.classes[k], y = R.classes[k];
+      if (!y || (x.at || 0) > (y.at || 0)) out.classes[k] = x;
+    }
+
+    /* grades merge per day: real marks beat a no-change tap, and on a day
+       both sides have marks for, the two sets of marks are combined. */
+    out.grades = { ...(R.grades || {}) };
+    for (const k of Object.keys(L.grades || {})) {
+      const x = L.grades[k], y = R.grades[k];
+      if (!y) { out.grades[k] = x; continue; }
+      const xn = x.marks ? Object.keys(x.marks).length : 0;
+      const yn = y.marks ? Object.keys(y.marks).length : 0;
+      if (xn && yn) {
+        const newer = (x.at || 0) >= (y.at || 0) ? x : y, older = newer === x ? y : x;
+        out.grades[k] = { at: Math.max(x.at || 0, y.at || 0), marks: { ...(older.marks || {}), ...(newer.marks || {}) } };
+      } else if (xn && !yn) out.grades[k] = x;
+      else if (!xn && yn) out.grades[k] = y;
+      else out.grades[k] = (x.at || 0) >= (y.at || 0) ? x : y;
+    }
+
+    /* a letter opened on either phone counts as opened; keep the first time */
+    out.letters = { ...(R.letters || {}) };
+    for (const k of Object.keys(L.letters || {})) {
+      const x = L.letters[k], y = R.letters[k];
+      out.letters[k] = (y == null) ? x : Math.min(x, y);
+    }
+
+    const lp = L.place, rp = R.place;
+    out.place = (lp && rp) ? ((lp.at || 0) >= (rp.at || 0) ? lp : rp) : (lp || rp || null);
+
     out.authUid = R.authUid || L.authUid || null;
     if (L.pcHash || R.pcHash) out.pcHash = R.pcHash || L.pcHash;
     out.coreVersion = Math.max(L.coreVersion || 0, R.coreVersion || 0);
@@ -350,7 +388,12 @@ FIT.STORE = (() => {
   /* ---- carrying data by hand, when there is no database ---- */
   function exportText(personKey) {
     const key = personKey || state.me;
-    return JSON.stringify({ app: 'dt-fit', v: SCHEMA, person: key, exportedAt: Date.now(), doc: compact(state.data[key]) });
+    const doc = compact(state.data[key]);
+    /* A backup gets copied into notes and chat messages. An API key is a
+       credential that can spend money, so it never goes in one. */
+    doc.profile = Object.assign({}, doc.profile);
+    delete doc.profile.anthropicKey;
+    return JSON.stringify({ app: 'dt-fit', v: SCHEMA, person: key, exportedAt: Date.now(), doc: doc });
   }
 
   function importText(txt) {
@@ -360,7 +403,11 @@ FIT.STORE = (() => {
     if (!obj || obj.app !== 'dt-fit' || !obj.doc) return { ok: false, error: 'That does not look like a planner backup.' };
     const person = (obj.person === 'danil' || obj.person === 'towne') ? obj.person : state.me;
     const added = newDays(obj.doc, state.data[person]);
+    const keepKey = (state.data[person].profile || {}).anthropicKey || '';
     state.data[person] = mergeDocs(obj.doc, state.data[person], person);
+    if (keepKey && !state.data[person].profile.anthropicKey) {
+      state.data[person].profile.anthropicKey = keepKey;
+    }
     saveLocal(person);
     if (person === state.me) push();
     emit('change', { person, from: 'import' });
@@ -486,6 +533,32 @@ service cloud.firestore {
 
   /** `items` is [{id, q}] for what that meal actually contains, so eating it
       comes out of the kitchen stock and un-ticking puts it back. */
+  /* Ticking a planned meal also writes it into the diary, so "I ate
+     breakfast" means the same number everywhere instead of the Today tab and
+     the Diary disagreeing about whether she has eaten.
+
+     It only does this when that meal's diary slot is empty, so a meal she
+     logged by hand (or by barcode) is never doubled. The entries it writes
+     are tagged src:'plan', and unticking removes exactly those again. */
+
+  function mirrorToDiary(dateStr, meal) {
+    const rec = ensureDay(dateStr);
+    rec.log = rec.log || {};
+    if (Array.isArray(rec.log[meal]) && rec.log[meal].length) return;   /* she logged it herself */
+    let rows = [];
+    try { rows = FIT.LOG.planEntries(dateStr, meal, state.me) || []; } catch (e) { return; }
+    if (!rows.length) return;
+    rec.log[meal] = rows.map(function (e) { return { ...e, id: uid() }; });
+  }
+
+  function unmirrorFromDiary(dateStr, meal) {
+    const rec = (me().days || {})[dateStr];
+    if (!rec || !rec.log || !Array.isArray(rec.log[meal])) return;
+    const kept = rec.log[meal].filter(function (e) { return e.src !== 'plan'; });
+    if (kept.length === rec.log[meal].length) return;    /* nothing of ours in there */
+    rec.log[meal] = kept;
+  }
+
   function toggleMeal(dateStr, meal, items) {
     const rec = ensureDay(dateStr);
     rec.meals = rec.meals || {};
@@ -496,10 +569,12 @@ service cloud.firestore {
         rec.consumed = rec.consumed || {};
         rec.consumed[meal] = items.map(i => ({ id: i.id, q: i.q }));
         consume(rec.consumed[meal], -1);
+        mirrorToDiary(dateStr, meal);
       }
     } else {
       delete rec.meals[meal];
       if (rec.consumed && rec.consumed[meal]) { consume(rec.consumed[meal], +1); delete rec.consumed[meal]; }
+      unmirrorFromDiary(dateStr, meal);
     }
     touch();
     return turningOn;
@@ -752,15 +827,17 @@ service cloud.firestore {
     return i < 0;
   }
 
-  function completeWorkout(dateStr, { minutes, cardio, done }) {
+  function completeWorkout(dateStr, { minutes, cardio, done, loc, athome }) {
     const rec = ensureDay(dateStr);
     rec.workout = rec.workout || {};
     rec.workout.done = done !== false;
-    if (!rec.workout.done) { delete rec.workout.done; }
+    if (!rec.workout.done) { delete rec.workout.done; delete rec.workout.loc; }
     else {
       rec.workout.minutes = Math.round(minutes || 0);
       rec.workout.cardio = Math.round(cardio || 0);
       rec.workout.at = Date.now();
+      if (athome) rec.workout.athome = true; else delete rec.workout.athome;
+      if (loc) rec.workout.loc = loc; else delete rec.workout.loc;
     }
     touch();
   }
@@ -775,6 +852,94 @@ service cloud.firestore {
     rec.sets[exId] = { w, reps: r };
     touch();
     return true;
+  }
+
+
+  /* =======================================================================
+     School — classes, the daily ask, and the grade streak
+     ======================================================================= */
+  function addClass(name, target) {
+    const d = me();
+    const nm = String(name || '').trim().slice(0, 60);
+    if (!nm) return null;
+    const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const order = Object.keys(d.classes || {}).length;
+    d.classes = d.classes || {};
+    d.classes[id] = { id, name: nm, target: +target > 0 ? Math.min(100, +target) : FIT.GRADES.TARGET, order, at: Date.now() };
+    touch();
+    return id;
+  }
+
+  function renameClass(id, name, target) {
+    const d = me();
+    const c = (d.classes || {})[id];
+    if (!c) return;
+    const nm = String(name || '').trim().slice(0, 60);
+    if (nm) c.name = nm;
+    if (+target > 0) c.target = Math.min(100, +target);
+    touch();
+  }
+
+  /* Removing a class keeps its marks out of the way but does not rewrite
+     history — the logged days stay, they just stop being displayed. */
+  function removeClass(id) {
+    const d = me();
+    if (d.classes && d.classes[id]) { delete d.classes[id]; touch(); }
+  }
+
+  /** marks: { classId: percent }. Partial is fine — only what she typed. */
+  function logGrades(dateStr, marks) {
+    const d = me();
+    d.grades = d.grades || {};
+    const e = d.grades[dateStr] || { marks: {} };
+    e.marks = e.marks || {};
+    let n = 0;
+    Object.keys(marks || {}).forEach(function (k) {
+      const v = Math.round(+marks[k] * 10) / 10;
+      if (!(v >= 0 && v <= 100)) return;
+      if (!(d.classes || {})[k]) return;
+      e.marks[k] = v; n++;
+    });
+    if (!n && !e.noChange) return 0;
+    e.at = Date.now();
+    delete e.noChange;
+    d.grades[dateStr] = e;
+    touch();
+    return n;
+  }
+
+  /** The one-tap answer on a day with nothing new. Keeps the streak honest
+      without making her invent numbers. */
+  function markNoGradeChange(dateStr) {
+    const d = me();
+    d.grades = d.grades || {};
+    const e = d.grades[dateStr] || { marks: {} };
+    if (e.marks && Object.keys(e.marks).length) return;   /* real marks win */
+    e.noChange = true; e.at = Date.now();
+    d.grades[dateStr] = e;
+    touch();
+  }
+
+  function clearGradeDay(dateStr) {
+    const d = me();
+    if (d.grades && d.grades[dateStr]) { delete d.grades[dateStr]; touch(); }
+  }
+
+  /* =======================================================================
+     The gym's location, and the letters she has opened
+     ======================================================================= */
+  function setPlace(place) {
+    const d = me();
+    d.place = place ? { lat: +place.lat, lon: +place.lon, label: String(place.label || 'the gym').slice(0, 60), radius: +place.radius || 150, at: Date.now() } : null;
+    touch();
+  }
+
+  function markLetterRead(day) {
+    const d = me();
+    d.letters = d.letters || {};
+    if (d.letters[day]) return;
+    d.letters[day] = Date.now();
+    touch();
   }
 
   function setProfile(patch) {
@@ -902,6 +1067,8 @@ service cloud.firestore {
     toggleFav, isFav, setMacroPct, clearMacroPct,
     toggleExercise, completeWorkout, logLift, setProfile, setAllowedFoods, toggleFood,
     applyAdjustment, sendNudge, markSeen, incomingNudges, setPref, defaultProfile, blank,
-    mergeDocs, exportText, importText, newDays
+    mergeDocs, exportText, importText, newDays,
+    addClass, renameClass, removeClass, logGrades, markNoGradeChange, clearGradeDay,
+    setPlace, markLetterRead
   };
 })();

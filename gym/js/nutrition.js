@@ -75,13 +75,41 @@ FIT.NUTRITION = (() => {
     let intake = Math.round(out.maintenance - deficit) + (adjust.kcal || 0);
     const floor = CDC.WEIGHT.floorKcal[sex] || 1200;
     out.floor = floor;
-    out.floored = intake < floor;
+
+    /* A goal set by hand wins over the calculation. It is her body and her
+       call; the app's job is then to say honestly what that number means,
+       not to quietly substitute its own. */
+    out.computedIntake = Math.max(floor, intake);
+    if (profile.customGoal > 0) {
+      out.custom = true;
+      out.customGoal = Math.round(profile.customGoal);
+      intake = out.customGoal;
+      out.belowFloor = intake < floor;
+      out.aboveMaintenance = intake > out.maintenance;
+    }
+
+    out.floored = !out.custom && intake < floor;
     if (out.floored) intake = floor;
 
     out.intake = intake;
     out.actualDeficit = Math.max(0, out.maintenance - intake);
     out.actualRate = CDC.rateForDailyDeficit(out.actualDeficit);
     out.adjustKcal = adjust.kcal || 0;
+
+    /* What a hand-set goal actually implies, in the app's own terms. */
+    if (out.custom) {
+      const d = out.maintenance - intake;
+      out.customRate = CDC.rateForDailyDeficit(d);
+      out.customVerdict = CDC.judgeRate(out.customRate);
+      out.customNote = out.belowFloor
+        ? 'This is below the ' + floor + ' kcal floor this app will not set for you. It is your call, but eating here for weeks is where people lose muscle, hair and their period, and it usually ends in regaining. Worth running past a doctor.'
+        : out.aboveMaintenance
+          ? 'That is above what your body burns on a day like today, so expect the scale to go up rather than down.'
+          : d <= 0
+            ? 'That is roughly what your body burns today, so this holds your weight rather than changing it.'
+            : 'At ' + Math.round(d) + ' kcal a day under what you burn, that is about ' + out.customRate.toFixed(1) + ' lb a week' +
+              (out.customRate > CDC.WEIGHT.maxRateLbPerWeek ? ' \u2014 faster than the 1\u20132 lb CDC calls sustainable.' : '.');
+    }
 
     /* If the honest pace is slower than the goal date wants, say when it
        actually lands. */

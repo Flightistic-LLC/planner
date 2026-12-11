@@ -123,9 +123,172 @@ FIT.PROGRAM = (() => {
   /* =======================================================================
      Build one session
      ======================================================================= */
+
+  /* =======================================================================
+     Strict at-home days
+
+     Danil set these: for Towne, Friday 12 Dec through Sunday 14 Dec are
+     no-gym days on purpose. Nothing overrides them — not a 3-hour budget,
+     not picking a mode by hand. They are 30 minutes, at home, and the app
+     explains itself rather than just refusing.
+
+     To add more, put the date in HOME_DAYS against one of the plans below.
+     ======================================================================= */
+  const HOME_DAYS = {
+    towne: {
+      '2026-12-11': 'home_full',
+      '2026-12-12': 'home_cardio',
+      '2026-12-13': 'home_study'
+    },
+    danil: {}
+  };
+
+  /* The honest version of why. No study says "going hard kills motivation" —
+     what the evidence actually supports is narrower, and that is what we say. */
+  const HOME_WHY = {
+    headline: 'No gym today — on purpose, and this is not you slacking.',
+    body: 'This is the first weekend. Danil set these three days as home days deliberately, and here is the actual reasoning rather than a motivational slogan.',
+    points: [
+      {
+        k: 'The guidelines say build up, not jump in.',
+        v: 'The US Department of Health and Human Services Physical Activity Guidelines say to increase activity gradually over weeks and months, starting lower and adding time before adding intensity. Going from nothing to an hour in a gym every day is the exact thing they tell beginners not to do, because it is how people get hurt and sore enough to stop.',
+        src: 'HHS Physical Activity Guidelines for Americans, 2nd edition'
+      },
+      {
+        k: 'People quit over time, not over effort.',
+        v: 'In the largest trials on people starting exercise programs, most of the dropouts happen before two to three months in, and the single most common reason given is not pain or boredom — it is not having the time. Which means the thing most likely to end this is not a workout being too easy. It is the hour plus travel not fitting into a week like this one.',
+        src: 'STRRIDE and related exercise-adherence research'
+      },
+      {
+        k: 'And this specific weekend has midterms in it.',
+        v: 'Grades come first this weekend. Every class at 80 or above, and Sunday is the grade check with Danil. Three 30-minute workouts you can do in your room between study blocks cost you 90 minutes all weekend. Three gym trips would cost about five hours with travel. That is the whole argument.',
+        src: null
+      }
+    ],
+    honest: 'One thing said straight: there is no study showing that hard training by itself destroys motivation. What the research actually shows is that higher intensity tends to go with somewhat worse adherence, that the guidelines want a gradual ramp, and that the reason people quit is usually time. All three point the same way for this weekend, which is why these days are what they are — but we are not going to claim a study says something it does not.',
+    after: 'Gym starts Monday. The full plan is already built and waiting on the Plan tab.'
+  };
+
+  const HOME_PLANS = {
+    home_full: {
+      label: 'Living-room 30 — full body',
+      activity: 'home_circuit',
+      summary: 'Nothing but you and the floor. A couch or counter works for the push-ups.',
+      blocks: [
+        { title: 'Warm-up', minutes: 4, items: [
+          { name: 'March in place', detail: '60 seconds, knees up' },
+          { name: 'Arm circles', detail: '30 seconds each direction' },
+          { name: 'Bodyweight squats', detail: '10, slow and controlled' },
+          { name: 'Hip hinges', detail: '10, hands on hips, push the hips back' }
+        ], note: 'Get warm before the circuit. Four minutes, not optional.' },
+        { title: 'Circuit — 3 rounds', minutes: 18, items: [
+          { name: 'Bodyweight squats', detail: '40 seconds on, 20 off' },
+          { name: 'Incline push-ups', detail: 'hands on the couch or counter — 40 on, 20 off' },
+          { name: 'Glute bridges', detail: 'squeeze at the top — 40 on, 20 off' },
+          { name: 'Reverse lunges', detail: 'alternating legs — 40 on, 20 off' },
+          { name: 'Plank', detail: 'hold — 40 on, 20 off (drop to knees rather than sagging)' },
+          { name: 'High knees', detail: 'as fast as you can hold — 40 on, 20 off' }
+        ], note: 'Six moves, 40 seconds each with 20 to breathe. That is one round of 6 minutes. Three rounds.' },
+        { title: 'Abs finisher', minutes: 4, items: [
+          { name: 'Dead bug', detail: '45 seconds, slow, lower back stays flat' },
+          { name: 'Side plank', detail: '30 seconds each side' },
+          { name: 'Bicycle crunch', detail: '45 seconds' }
+        ], note: 'You want abs, so they get trained on home days too.' },
+        { title: 'Stretch', minutes: 4, items: [
+          { name: 'Hamstring stretch', detail: '30 seconds each leg' },
+          { name: 'Hip flexor / couch stretch', detail: '30 seconds each side' },
+          { name: 'Doorway chest stretch', detail: '30 seconds' },
+          { name: 'Neck and shoulders', detail: '30 seconds — you have been at a desk' }
+        ], note: 'Four minutes. This is the part that stops you being too sore to study tomorrow.' }
+      ]
+    },
+
+    home_cardio: {
+      label: 'Walk-and-intervals 30',
+      activity: 'walk_brisk',
+      summary: 'Outside, on stairs, or marching in your room — all three count.',
+      blocks: [
+        { title: 'Easy start', minutes: 5, items: [
+          { name: 'Easy walking or marching', detail: '5 minutes, conversational' }
+        ], note: 'Just get moving. Nothing clever.' },
+        { title: 'Intervals — 10 rounds', minutes: 20, items: [
+          { name: '1 minute brisk', detail: 'fast enough that talking gets awkward' },
+          { name: '1 minute easy', detail: 'walk it off, get your breath back' }
+        ], note: 'Ten times through. If you are outside, walk fast then slow. If you are inside, high knees then march. Stairs work too — up fast, down slow.' },
+        { title: 'Cool-down and stretch', minutes: 5, items: [
+          { name: 'Easy walk', detail: '2 minutes' },
+          { name: 'Calf stretch', detail: '30 seconds each leg' },
+          { name: 'Hamstring stretch', detail: '30 seconds each leg' },
+          { name: 'Quad stretch', detail: '30 seconds each leg' }
+        ], note: 'Finish properly so tomorrow does not hurt.' }
+      ]
+    },
+
+    home_study: {
+      label: 'Study-break 30 — glutes, abs, stretch',
+      activity: 'home_circuit',
+      summary: 'Built to be split into three 10-minute breaks between study blocks.',
+      blocks: [
+        { title: 'Break 1 — glutes', minutes: 10, items: [
+          { name: 'Glute bridges', detail: '3 sets of 15, squeeze hard at the top' },
+          { name: 'Clamshells', detail: '3 sets of 15 each side' },
+          { name: 'Donkey kicks', detail: '3 sets of 12 each side' }
+        ], note: 'Ten minutes. Then back to the books.' },
+        { title: 'Break 2 — abs', minutes: 10, items: [
+          { name: 'Dead bug', detail: '3 sets of 10 each side' },
+          { name: 'Plank', detail: '3 × 30 seconds' },
+          { name: 'Bicycle crunch', detail: '3 sets of 20' },
+          { name: 'Leg raises', detail: '3 sets of 10, slow on the way down' }
+        ], note: 'The abs block. Slow beats fast on every one of these.' },
+        { title: 'Break 3 — stretch and reset', minutes: 10, items: [
+          { name: 'Hamstrings', detail: '45 seconds each leg' },
+          { name: 'Hips / figure-four', detail: '45 seconds each side' },
+          { name: 'Quads', detail: '45 seconds each leg' },
+          { name: 'Chest and shoulders in a doorway', detail: '45 seconds' },
+          { name: 'Neck, slow side to side', detail: '1 minute' },
+          { name: 'Lie on the floor and breathe', detail: '2 minutes, genuinely' }
+        ], note: 'You have been hunched over notes all day. This one is as much for your back and your head as your legs.' }
+      ]
+    }
+  };
+
+  function homeDayFor(person, dateStr) {
+    const key = (HOME_DAYS[person] || {})[dateStr];
+    return key ? HOME_PLANS[key] : null;
+  }
+
+  function buildHomeSession(o, plan) {
+    const blocks = plan.blocks.map(function (b, i) {
+      return {
+        id: 'home' + i, kind: 'home', title: b.title, minutes: b.minutes,
+        items: b.items.slice(), note: b.note
+      };
+    });
+    const total = blocks.reduce(function (s, b) { return s + b.minutes; }, 0);
+    const weight = o.weight || o.profile.startWeight;
+    const moving = plan.activity === 'walk_brisk' ? 25 : 18;
+    return {
+      person: o.person, date: o.date, kind: 'home', home: true, homePlan: plan.label,
+      homeSummary: plan.summary, why: HOME_WHY, locked: true,
+      focus: 'home', focusLabel: plan.label, focusShort: 'Home',
+      reason: HOME_WHY.headline,
+      budget: total, totalMinutes: total, blocks: blocks,
+      cardioMinutes: moving, moderateMinutes: moving, vigorousMinutes: 0,
+      strengthMinutes: Math.max(0, total - moving),
+      estKcal: FIT.CDC.burn(plan.activity, total, weight),
+      groups: [], itemCount: blocks.reduce(function (n, b) { return n + (b.items ? b.items.length : 0); }, 0),
+      leftover: 0, shortfall: 0
+    };
+  }
+
   function buildSession(o) {
     const profile = o.profile, person = o.person, dateStr = o.date;
     const weight = o.weight || profile.startWeight;
+
+    /* A strict home day wins over everything, including a 3-hour budget. */
+    const home = homeDayFor(person, dateStr);
+    if (home) return buildHomeSession(o, home);
+
     const f = focusFor(profile, dateStr);
     const forcedMode = o.mode && o.mode !== 'auto' ? o.mode : null;
     const kind = forcedMode || f.kind;
@@ -379,5 +542,6 @@ FIT.PROGRAM = (() => {
     };
   }
 
-  return { SPLIT, SCHEME, BUDGET_CHOICES, CARDIO_DEFAULT, focusFor, buildSession, weekSessions, weeklyStats, weekIndex, exMinutes };
+  return { SPLIT, SCHEME, BUDGET_CHOICES, CARDIO_DEFAULT, focusFor, buildSession, weekSessions, weeklyStats, weekIndex, exMinutes,
+           HOME_DAYS, HOME_PLANS, HOME_WHY, homeDayFor };
 })();

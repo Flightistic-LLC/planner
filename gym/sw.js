@@ -1,10 +1,10 @@
 /* Service worker: cache the app shell so the planner opens and works with no
    signal. Firebase traffic always goes to the network. */
-const CACHE = 'dt-fit-v3';
+const CACHE = 'dt-fit-v6';
 const SHELL = [
   './', 'index.html', 'app.css', 'manifest.webmanifest',
-  'js/cdc.js', 'js/foods.js', 'js/pantrydb.js', 'js/exercises.js', 'js/nutrition.js', 'js/program.js',
-  'js/coach.js', 'js/grocery.js', 'js/log.js', 'js/scan.js', 'js/store.js', 'js/auth.js', 'js/charts.js', 'js/ui.js', 'js/views.js', 'js/diary.js', 'js/main.js',
+  'js/cdc.js', 'js/foods.js', 'js/pantrydb.js', 'js/exercises.js', 'js/grades.js', 'js/letters.js', 'js/geo.js', 'js/nutrition.js', 'js/program.js',
+  'js/coach.js', 'js/grocery.js', 'js/log.js', 'js/scan.js', 'js/vision.js', 'js/store.js', 'js/auth.js', 'js/charts.js', 'js/ui.js', 'js/views.js', 'js/diary.js', 'js/reel.js', 'js/reels.js', 'js/main.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
 ];
 

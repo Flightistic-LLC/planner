@@ -69,6 +69,7 @@ FIT.MAIN = (() => {
       const d = S.me();
       if (!d.profile.setupDone) return;
       if (U.h.ui.sheet || U.h.ui.onboard) return;
+      if (FIT.REEL && FIT.REEL.active()) return;   /* the reel gets the screen first */
       const today = N.todayStr();
       if (!FIT.GROCERY.dueThisWeek(today)) return;
       const l = FIT.GROCERY.list(FIT.GROCERY.weekStart(today), 7);

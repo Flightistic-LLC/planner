@@ -42,8 +42,14 @@ FIT.UI = FIT.UI || {};
     exit: svg('<path d="M15 12H3M7 8l-4 4 4 4M13 3h5a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-5"/>'),
     cart: svg('<circle cx="9.5" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.2l2.6 12.2a1.6 1.6 0 0 0 1.6 1.3h8.7a1.6 1.6 0 0 0 1.6-1.3L21 7H6"/>'),
     book: svg('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H19v15H5.5A1.5 1.5 0 0 0 4 19.5Z"/><path d="M4 19.5A1.5 1.5 0 0 1 5.5 18H19v3H5.5A1.5 1.5 0 0 1 4 19.5ZM8 7.5h7M8 11h7"/>'),
+    camera: svg('<path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.2-2h6l1.2 2h1.8A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5Z"/><circle cx="11.9" cy="12.3" r="3.4"/>'),
     scan: svg('<path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16M7 12h10"/>'),
-    minus: svg('<path d="M5 12h14"/>')
+    minus: svg('<path d="M5 12h14"/>'),
+    school: svg('<path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="M5 10.5V16c0 1.9 3.1 3.5 7 3.5s7-1.6 7-3.5v-5.5M19 12v5"/>'),
+    letter: svg('<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3 7l9 6 9-6"/>'),
+    trophy: svg('<path d="M8 4h8v4a4 4 0 0 1-8 0Z"/><path d="M8 5.5H5.5A2.5 2.5 0 0 0 8 10M16 5.5h2.5A2.5 2.5 0 0 1 16 10M10 12h4M12 12v4M8.5 20h7"/>'),
+    pin: svg('<path d="M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>'),
+    spark: svg('<path d="M12 2.5 13.8 9l6.5 1.8-6.5 1.8L12 19l-1.8-6.4L3.7 10.8 10.2 9 12 2.5Z"/>')
   };
 
   const TABS = [
@@ -51,6 +57,7 @@ FIT.UI = FIT.UI || {};
     { k: 'plan', label: 'Plan', icon: ICON.plan },
     { k: 'diary', label: 'Diary', icon: ICON.book },
     { k: 'grocery', label: 'Grocery', icon: ICON.cart },
+    { k: 'school', label: 'School', icon: ICON.school },
     { k: 'progress', label: 'Progress', icon: ICON.chart },
     { k: 'us', label: 'Us', icon: ICON.us }
   ];
@@ -128,7 +135,24 @@ FIT.UI = FIT.UI || {};
     if (!A.person) { root.innerHTML = loginView(); return; }
 
     const d = S.me();
-    if (!d.seen || !d.seen.welcome) { root.innerHTML = welcomeView(); return; }
+
+    /* First open, ever: the walkthrough runs as a reel. The plain screen
+       stays underneath it as the backdrop, and as the fallback for anyone
+       who closes the reel early or has no reel module loaded. */
+    if (!d.seen || !d.seen.welcome) {
+      root.innerHTML = welcomeView();
+      if (FIT.REELS && FIT.REEL && !ui.welcomeReelOpened && !FIT.REEL.active()) {
+        ui.welcomeReelOpened = true;
+        FIT.REEL.open(FIT.REELS.welcomeReel(A.person), {
+          kind: 'welcome',
+          onDone: function (finished) {
+            if (finished) { S.markSeen('welcome'); S.markSeen('reel', ui.date); }
+            render();
+          }
+        });
+      }
+      return;
+    }
     if (!d.profile.setupDone) {
       if (!ui.onboard) ui.onboard = { step: 0 };
       root.innerHTML = onboardView();
@@ -136,6 +160,21 @@ FIT.UI = FIT.UI || {};
     }
     root.innerHTML = appView();
     afterRender();
+    maybeDailyReel(d);
+  }
+
+  /* One reel a day, after setup, never on top of something else. */
+  function maybeDailyReel(d) {
+    if (!FIT.REELS || !FIT.REEL || FIT.REEL.active()) return;
+    if (ui.sheet || ui.onboard) return;
+    if (ui.date !== FIT.NUTRITION.todayStr()) return;        /* only for today */
+    if ((d.seen || {}).reel === ui.date) return;
+    let slides = [];
+    try { slides = FIT.REELS.dailyReel(S.view(ui.date), ui.date); }
+    catch (e) { console.error('daily reel failed to build', e); return; }
+    if (!slides.length) return;
+    S.markSeen('reel', ui.date);        /* only once it is actually going to show */
+    FIT.REEL.open(slides, { kind: 'daily', onDone: function () { render(); } });
   }
 
   function chrome() {
@@ -610,6 +649,14 @@ FIT.UI = FIT.UI || {};
   };
 
   /* shared out to views.js */
+  U.replayReel = function (which) {
+    if (!FIT.REELS || !FIT.REEL) return;
+    const slides = which === 'welcome'
+      ? FIT.REELS.welcomeReel(A.person)
+      : FIT.REELS.dailyReel(S.view(ui.date), ui.date);
+    FIT.REEL.open(slides, { kind: which || 'daily', onDone: function () { render(); } });
+  };
+
   U.h = {
     esc: esc, $: $, $$: $$, svg: svg, ICON: ICON, TABS: TABS, lb: lb, sgn: sgn, mins: mins, kk: kk,
     prettyDate: prettyDate, shortDate: shortDate, relDay: relDay, greet: greet, dayOnly: dayOnly,

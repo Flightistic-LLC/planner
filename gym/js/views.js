@@ -18,6 +18,7 @@
     if (tab === 'plan') return 'The plan';
     if (tab === 'diary') return 'Diary';
     if (tab === 'grocery') return 'Grocery';
+    if (tab === 'school') return U.schoolTitle(v);
     if (tab === 'progress') return 'Progress';
     return 'Us';
   };
@@ -33,6 +34,7 @@
       const l = FIT.GROCERY.list(FIT.GROCERY.weekStart(ui.date), 7);
       return l.toBuy.length ? l.toBuy.length + ' things to buy this week' : 'The kitchen covers this week';
     }
+    if (tab === 'school') return U.schoolSub(v);
     if (tab === 'progress') return 'Both of you, honestly';
     return 'Accountability, both directions';
   };
@@ -42,6 +44,7 @@
     if (tab === 'plan') return planTab(v);
     if (tab === 'diary') return U.diaryTab(v);
     if (tab === 'grocery') return groceryTab(v);
+    if (tab === 'school') return U.schoolTab(v);
     if (tab === 'progress') return progressTab(v);
     return usTab(v);
   };
@@ -214,10 +217,13 @@
     const completed = (rec.workout && rec.workout.completed) || [];
     const budget = rec.budget || v.profile.defaultBudget || 60;
 
+    if (s.home) return homeWorkoutCard(v, s, done, completed);
+
     let out = '<section class="card">' +
       '<header><div><div class="eyebrow">' + (s.kind === 'rest' ? 'Rest day' : 'Gym · ' + mins(s.totalMinutes)) + '</div>' +
       '<h2>' + esc(s.focusLabel) + '</h2></div>' +
-      (done ? '<span class="pill good">' + ICON.check + 'Done</span>' : '') + '</header>';
+      (done ? '<span class="pill good">' + ICON.check + 'Done</span>' : '') + '</header>' +
+      locBadge(v);
 
     if (s.reason) out += '<div class="banner neutral"><span class="ic">' + ICON.info + '</span><div>' + esc(s.reason) + '</div></div>';
 
@@ -250,13 +256,75 @@
     return out + '</section>';
   }
 
+
+  /* A strict at-home day. No budget chips and no mode chips, because nothing
+     overrides these — and the card says why instead of just refusing. */
+  function homeWorkoutCard(v, s, done, completed) {
+    const w = s.why;
+    let out = '<section class="card home">' +
+      '<header><div><div class="eyebrow">At home \u00b7 ' + mins(s.totalMinutes) + ' \u00b7 no gym</div>' +
+      '<h2>' + esc(s.homePlan) + '</h2></div>' +
+      (done ? '<span class="pill good">' + ICON.check + 'Done</span>' : '') + '</header>' +
+      '<p class="small muted" style="margin-top:-2px">' + esc(s.homeSummary) + '</p>' +
+      '<div class="banner love"><span class="ic">' + ICON.heart + '</span><div><b>' + esc(w.headline) + '</b> ' +
+        esc(w.body) + '</div></div>' +
+      '<details class="why"><summary>Why Danil blocked the gym for these three days</summary>' +
+        w.points.map(function (p) {
+          return '<div class="whyrow"><b>' + esc(p.k) + '</b><p>' + esc(p.v) + '</p>' +
+            (p.src ? '<cite>' + esc(p.src) + '</cite>' : '') + '</div>';
+        }).join('') +
+        '<div class="whyrow honest"><b>And the honest caveat</b><p>' + esc(w.honest) + '</p></div>' +
+        '<p class="small" style="margin-top:8px"><b>' + esc(w.after) + '</b></p>' +
+      '</details>' +
+      '<div class="grid3" style="margin-top:12px">' +
+        stat('Time', s.totalMinutes + ' min', 'all of it at home') +
+        stat('Moving', s.cardioMinutes + ' min', 'counts toward 150/wk') +
+        stat('Burn', '~' + kk(s.estKcal), 'MET estimate') +
+      '</div>' +
+      s.blocks.map(function (b) { return blockHtml(b, completed); }).join('') +
+      '<button class="btn ' + (done ? '' : 'primary') + ' full" data-act="finish-workout" style="margin-top:12px">' +
+        (done ? 'Undo \u2014 did not finish' : 'I did it \u2014 mark the 30 minutes done') + '</button>' +
+      '<p class="xs dim" style="margin-top:8px">This day cannot be swapped for a gym session, and a 3-hour budget will not change it. ' +
+        'That is deliberate \u2014 Danil set it. Monday the gym plan comes back on its own.</p>' +
+      '</section>';
+    return out;
+  }
+
+
+  /* The check-in stamp, replayed from what was stored. Shown to both of them. */
+  function locBadge(v) {
+    const w = v.rec.workout;
+    if (!w || !w.done || w.athome) return '';
+    const place = v.data.place;
+    if (!w.loc) {
+      if (!place) return '';
+      return '<p class="xs dim" style="margin-top:6px">No check-in stamp on this one.</p>';
+    }
+    const d = FIT.GEO.describe(w.loc, place);
+    const copy = {
+      verified: 'Checked in at the gym.',
+      near: 'Logged just outside the ring \u2014 if that keeps happening at the gym itself, widen it in Settings.',
+      away: 'Logged away from the saved gym spot. Fine if you trained somewhere else \u2014 just say so.',
+      unsure: 'Your phone was too vague to judge, so this one is unstamped rather than guessed at.',
+      nogps: 'No location was available, so this one has no stamp.',
+      noplace: ''
+    }[d.state] || '';
+    return '<div class="banner ' + d.tone + '" style="margin-top:8px"><span class="ic">' + (d.tone === 'good' ? ICON.check : ICON.info) + '</span>' +
+      '<div><b>' + esc(d.badge) + '</b>' + (copy ? ' ' + esc(copy) : '') + '</div></div>';
+  }
+
   function blockHtml(b, completed) {
-    const tag = { warmup: 'warm-up', cardio: 'cardio', strength: 'lift', core: 'abs', cooldown: 'stretch', mobility: 'mobility', finisher: 'finisher', rest: 'rest' }[b.kind] || b.kind;
+    const tag = { warmup: 'warm-up', cardio: 'cardio', strength: 'lift', core: 'abs', cooldown: 'stretch', mobility: 'mobility', finisher: 'finisher', rest: 'rest', home: 'at home' }[b.kind] || b.kind;
     let out = '<div class="block"><div class="bh"><span class="kindtag">' + tag + '</span>' +
       '<span class="bt">' + esc(b.title) + (b.activityLabel ? ' · ' + esc(b.activityLabel) : '') + '</span>' +
       (b.minutes ? '<span class="bm">' + b.minutes + ' min</span>' : '') + '</div>';
     if (b.adjusted) out += '<div class="note">Includes +' + b.adjusted + ' min added by the coach after a stalled week.</div>';
-    if (b.items && b.items.length) {
+    if (b.kind === 'home' && b.items && b.items.length) {
+      out += b.items.map(function (it) {
+        return '<div class="ex"><div class="body"><div class="nm ttl">' + esc(it.name) + '</div>' +
+          '<div class="pr">' + esc(it.detail) + '</div></div></div>';
+      }).join('');
+    } else if (b.items && b.items.length) {
       out += b.items.map(function (it) {
         const on = completed.indexOf(it.exId) >= 0;
         return '<div class="ex' + (on ? ' done' : '') + '">' +
@@ -954,8 +1022,44 @@
   /* =======================================================================
      US
      ======================================================================= */
+
+  /* ---------------- the letters, kept ---------------- */
+  function lettersCard(v) {
+    if (v.key !== 'towne' || !FIT.REELS || !FIT.LETTERS) return '';
+    const date = ui.date;
+    const today = FIT.REELS.letterDay(v.key, date);
+    const read = v.data.letters || {};
+    const keys = Object.keys(read).map(Number).filter(function (x) { return x > 0; }).sort(function (a, b) { return b - a; });
+    const ms = FIT.LETTERS.milestoneDays();
+    return '<section class="card love">' +
+      '<header><div><div class="eyebrow">From Danil</div><h2>Your letters</h2></div>' +
+        '<span class="pill neutral">' + keys.length + ' of 365</span></header>' +
+      '<p class="small muted">One a day, every day you show up. Missing a day costs your flame count, not your place in these.</p>' +
+      '<button class="btn primary full" data-act="read-letter" data-v="' + today + '" style="margin-top:8px">' +
+        ICON.letter + ' Read letter ' + today + '</button>' +
+      (keys.length > 1
+        ? '<div class="eyebrow" style="margin-top:14px">Read again</div><div class="row wrap" style="gap:6px;margin-top:6px">' +
+          keys.slice(0, 40).map(function (k) {
+            return '<button class="chip sm' + (ms.indexOf(k) >= 0 ? ' star' : '') + '" data-act="read-letter" data-v="' + k + '">' + k + '</button>';
+          }).join('') + '</div>' +
+          (keys.length > 40 ? '<p class="xs dim" style="margin-top:6px">Showing the 40 most recent.</p>' : '')
+        : '') +
+      '</section>';
+  }
+
+  /* ---------------- replay today's reel ---------------- */
+  function reelCard(v) {
+    if (!FIT.REELS) return '';
+    return '<section class="card tight"><div class="row" style="align-items:center;gap:10px">' +
+      '<span class="ic" style="width:20px;height:20px;color:var(--accent)">' + ICON.spark + '</span>' +
+      '<p class="small" style="flex:1;margin:0">Today’s summary, as the reel.</p>' +
+      '<button class="btn sm" data-act="replay-reel">Play</button>' +
+      '</div><p class="xs dim" style="margin-top:8px">It opens itself once each new morning. This is for watching it again.</p>' +
+      '<button class="linkbtn" data-act="replay-welcome" style="margin-top:8px">Watch the first-time walkthrough again</button></section>';
+  }
+
   function usTab(v) {
-    let out = '<section class="card">' +
+    let out = lettersCard(v) + reelCard(v) + '<section class="card">' +
       '<header><div><div class="eyebrow">Today</div><h2>Both of you</h2></div></header>' +
       S.PEOPLE.map(function (pk) {
         const pd = S.person(pk);
@@ -1168,6 +1272,57 @@
   /* =======================================================================
      Sheets
      ======================================================================= */
+  /* ---------------- gym check-in ---------------- */
+  U.gymSpotSheet = function (v) {
+    const place = v.data.place;
+    const G = FIT.GEO;
+    let out = '<h2>Gym check-in</h2>' +
+      '<p class="small muted">Save where the gym is, once. After that, marking a session done stamps it with ' +
+      'whether you were actually there, and ' + esc(S.DISPLAY[S.partnerKey()]) + ' sees the same stamp.</p>';
+
+    if (!G.supported()) {
+      out += '<div class="banner warning"><span class="ic">' + ICON.alert + '</span><div>' +
+        '<b>This browser has no location access.</b> Everything else works; sessions just log without a stamp.</div></div>';
+      return out;
+    }
+
+    out += '<div class="banner neutral"><span class="ic">' + ICON.info + '</span><div>' +
+      '<b>What this is honest about.</b> A phone browser cannot prove where somebody is. GPS indoors is bad, ' +
+      'gyms are often in basements and steel buildings, and a determined person can fake a location. So this ' +
+      'never blocks a log and never calls you a liar — it stamps what it saw, and when the reading is too ' +
+      'vague to judge it says so instead of guessing. It is accountability, not a lock.</div></div>';
+
+    if (place) {
+      out += '<div class="card tight"><div class="eyebrow">Saved spot</div>' +
+        '<div class="row" style="align-items:baseline;margin:6px 0"><b style="flex:1">' + esc(place.label) + '</b>' +
+        '<span class="xs dim num">' + place.lat.toFixed(4) + ', ' + place.lon.toFixed(4) + '</span></div>' +
+        '<p class="small muted">Counts as being there within ' + G.pretty(place.radius || G.DEFAULT_RADIUS) + '.</p>' +
+        '<form data-form="gymspot">' +
+        '<div class="field"><label for="gsName">What to call it</label>' +
+        '<input id="gsName" name="label" maxlength="40" value="' + esc(place.label) + '"></div>' +
+        '<div class="field"><label for="gsR">How close counts as there</label>' +
+        '<select id="gsR" name="radius">' +
+          [75, 150, 250, 400, 600].map(function (r) {
+            return '<option value="' + r + '"' + ((place.radius || 150) === r ? ' selected' : '') + '>' +
+              G.pretty(r) + (r === 150 ? ' (default)' : r >= 400 ? ' — for a big complex' : '') + '</option>';
+          }).join('') + '</select></div>' +
+        '<button class="btn primary full" type="submit">Save</button></form>' +
+        '<button class="btn full" data-act="save-gym-spot" style="margin-top:10px">I am at the gym now — move the spot here</button>' +
+        '<button class="btn full danger" data-act="clear-gym-spot" style="margin-top:10px">Remove the spot</button>' +
+        '</div>';
+    } else {
+      out += '<div class="card tight"><div class="eyebrow">Not set up yet</div>' +
+        '<p class="small" style="margin:6px 0">Do this bit standing at the gym — in the doorway is ideal, ' +
+        'a basement is the worst place for it. One tap and it is done for good.</p>' +
+        '<button class="btn primary full" data-act="save-gym-spot">I am at the gym now — save this spot</button>' +
+        '<p class="xs dim" style="margin-top:10px">Your location is only ever compared against this one point, on ' +
+        'your own phone. Only the result — "at the gym", or a distance — is saved or shared, and nothing ' +
+        'tracks you between sessions.</p></div>';
+    }
+    out += '<p class="xs dim">At-home days never ask for a location. Nothing does, except marking a gym session done.</p>';
+    return out;
+  };
+
   U.sheetView = function (sheet) {
     const body = sheetBody(sheet);
     return '<div class="scrim" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-modal="true">' +
@@ -1226,6 +1381,9 @@
     if (sheet.name === 'recipebuild') return U.recipeBuildSheet();
     if (sheet.name === 'exercise') return U.exerciseSheet();
     if (sheet.name === 'macrogoals') return U.macroGoalsSheet();
+    if (sheet.name === 'visionsetup') return U.visionSetupSheet();
+    if (sheet.name === 'gymspot') return U.gymSpotSheet(S.view(ui.date));
+    if (sheet.name === 'caloriegoal') return U.calorieGoalSheet();
     if (sheet.name === 'backup') return backupSheet();
     if (sheet.name === 'pantry') return pantrySheet();
     if (sheet.name === 'low') return lowSheet();
@@ -1300,8 +1458,23 @@
       '<p class="small" style="margin:6px 0">Installs like an app, opens full screen, works offline.</p>' +
       '<button class="btn sm" data-act="install">How / install</button></div>' +
 
+      '<div class="card tight"><div class="eyebrow">Gym check-in</div>' +
+      '<p class="small" style="margin:6px 0">' + (v.data.place
+        ? 'On. Gym sessions get stamped with whether you were at ' + esc(v.data.place.label) + '.'
+        : 'Off. Save the gym\u2019s spot once and sessions carry a check-in stamp.') + '</p>' +
+      '<button class="btn sm" data-act="sheet" data-v="gymspot">' +
+        (v.data.place ? 'Change it' : 'Set it up') + '</button></div>' +
+
+      '<div class="card tight"><div class="eyebrow">Photo estimates</div>' +
+      '<p class="small" style="margin:6px 0">' + (FIT.VISION.configured()
+        ? 'On. Photos are read by Claude using your own API key.'
+        : 'Off. Needs your own Claude API key \u2014 about two minutes to set up.') + '</p>' +
+      '<button class="btn sm" data-act="sheet" data-v="visionsetup">' +
+        (FIT.VISION.configured() ? 'Change or remove the key' : 'Set it up') + '</button></div>' +
+
       '<div class="card tight"><div class="eyebrow">Your plan</div>' +
       '<button class="btn sm" data-act="sheet" data-v="profile">Height, age, goal, gym time</button> ' +
+      '<button class="btn sm" data-act="sheet" data-v="caloriegoal">Calorie goal</button> ' +
       '<button class="btn sm" data-act="sheet" data-v="goals">Food list &amp; targets</button></div>' +
 
       (v.data.adjust && v.data.adjust.history && v.data.adjust.history.length
@@ -1406,12 +1579,83 @@
     },
     'set-mode': function (t) { S.setMode(ui.date, t.getAttribute('data-v')); },
     'toggle-ex': function (t) { S.toggleExercise(ui.date, t.getAttribute('data-id')); },
+    /* Marking a gym session done takes a location reading and stamps the log
+       with it. The log never waits on the reading and never fails because of
+       it — it saves immediately, then the stamp lands a moment later. */
     'finish-workout': function () {
       const v = S.view(ui.date);
       const done = !!(v.rec.workout && v.rec.workout.done);
-      S.completeWorkout(ui.date, { done: !done, minutes: v.session.totalMinutes, cardio: v.session.cardioMinutes });
-      if (!done) toast('Logged. ' + mins(v.session.totalMinutes) + ' in the gym.');
+      const athome = !!v.session.home;
+      S.completeWorkout(ui.date, {
+        done: !done, minutes: v.session.totalMinutes, cardio: v.session.cardioMinutes, athome: athome
+      });
+      if (done) return;
+      toast(athome
+        ? 'Logged. ' + mins(v.session.totalMinutes) + ' at home — exactly the plan.'
+        : 'Logged. ' + mins(v.session.totalMinutes) + ' in the gym.');
+      if (athome) return;                            /* home days need no gym check */
+
+      const place = v.data.place;
+      if (!place || !FIT.GEO.supported()) return;
+      const stamping = ui.date;
+      FIT.GEO.check(place).then(function (verd) {
+        const rec = S.day(S.me().person, stamping) || {};
+        if (!rec.workout || !rec.workout.done) return;       /* undone meanwhile */
+        S.completeWorkout(stamping, {
+          done: true, minutes: v.session.totalMinutes, cardio: v.session.cardioMinutes,
+          loc: FIT.GEO.toRecord(verd)
+        });
+        if (verd.state === 'verified') toast('Checked in — ' + verd.badge + '.', 3000);
+        else if (verd.state === 'away' || verd.state === 'near') toast(verd.line, 6000);
+      });
     },
+
+    'read-letter': function (t) {
+      const day = +t.getAttribute('data-v');
+      const v = S.view(ui.date);
+      const ctx = FIT.REELS.letterCtx(v.key, ui.date);
+      const slide = FIT.REELS.letterSlide(v, ui.date);
+      /* a re-read of an older letter uses that day's number, today's data */
+      const letter = FIT.LETTERS.letterFor(day, Object.assign({}, ctx, { day: day }));
+      FIT.REEL.open([{
+        kicker: 'From Danil', theme: 'love', aria: 'A letter from Danil', hold: 0,
+        html: '<div class="rletter">' +
+          (letter.milestone ? FIT.REEL.confetti(30) : '') +
+          '<div class="rseal">' + ICON.heart + '</div>' +
+          '<div class="rlabel">Letter ' + letter.day + ' of 365</div>' +
+          '<h2 class="rtitle">' + esc(letter.title) + '</h2>' +
+          '<div class="rprose">' + letter.paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
+            (letter.ps ? '<p class="ps">' + esc(letter.ps) + '</p>' : '') +
+          '</div></div>',
+        cta: 'Close'
+      }], { kind: 'letter', onDone: function () { render(); } });
+      S.markLetterRead(day);
+      void slide;
+    },
+    'replay-reel': function () { U.replayReel('daily'); },
+    'replay-welcome': function () { U.replayReel('welcome'); },
+
+    'save-gym-spot': function (t) {
+      t.disabled = true;
+      const old = t.textContent;
+      t.textContent = 'Getting your location…';
+      FIT.GEO.read().then(function (fix) {
+        t.disabled = false; t.textContent = old;
+        if (!fix.ok) { toast(fix.msg, 6000); return; }
+        if (fix.acc != null && fix.acc > 500) {
+          toast('That reading is only accurate to ±' + FIT.GEO.pretty(fix.acc) +
+            ', which is too vague to save as a spot. Try again just outside the door.', 7000);
+          return;
+        }
+        const cur = S.me().place;
+        S.setPlace({ lat: fix.lat, lon: fix.lon, label: (cur && cur.label) || 'the gym',
+          radius: (cur && cur.radius) || FIT.GEO.DEFAULT_RADIUS });
+        render();
+        toast('Saved. Check-in works from now on.', 4000);
+      });
+    },
+
+    'clear-gym-spot': function () { S.setPlace(null); render(); toast('Gym spot removed.'); },
     'toggle-meal': function (t) {
       const m = t.getAttribute('data-m');
       const v = S.view(ui.date);
@@ -1499,6 +1743,305 @@
         goalDate: data.date, goalType: data.type, defaultBudget: +data.budget
       });
       ui.sheet = null; render(); toast('Saved.');
+    }
+  });
+})(FIT.UI);
+
+/* ===========================================================================
+   School — classes, the daily ask, the grade streak, and the Sunday check.
+   Appended as its own section so the grade code is all in one place.
+   =========================================================================== */
+(function (U) {
+  'use strict';
+  const S = FIT.STORE, G = FIT.GRADES, N = FIT.NUTRITION;
+  const h = U.h, esc = h.esc, ICON = h.ICON, ui = h.ui, render = h.render, toast = h.toast;
+
+  U.schoolTab = function (v) {
+    const date = ui.date;
+    const mine = G.classes(v.key);
+    const partner = S.partnerKey();
+    let out = '';
+
+    if (!mine.length) out += emptyState(v);
+    else {
+      out += gradeStreakRow(v, date);
+      out += checkDayCard(v, date);
+      out += askCard(v, date);
+      out += snapshotCard(v, date);
+      out += fixCard(v, date);
+      out += manageCard(mine);
+    }
+    if (G.classes(partner).length) out += partnerSchool(partner, date);
+    return out;
+  };
+
+  U.schoolTitle = function (v) {
+    const n = G.classes(v.key).length;
+    return n ? 'School' : 'Set up your classes';
+  };
+  U.schoolSub = function (v) {
+    const date = ui.date;
+    if (!G.classes(v.key).length) return 'Every class at 80 or above — that was the deal';
+    const st = G.streak(v.key, date);
+    const snap = G.snapshot(v.key, date);
+    const bits = [];
+    bits.push(st ? st + '-day grade streak' : 'no grade streak yet');
+    if (snap.average != null) bits.push('average ' + snap.average + '%');
+    if (snap.below.length) bits.push(snap.below.length + ' under 80');
+    return bits.join(' · ');
+  };
+
+  /* ---------------- empty state ---------------- */
+  function emptyState(v) {
+    return '<section class="card">' +
+      '<div class="eyebrow">First thing</div><h2>Add your classes</h2>' +
+      '<p class="small muted">Danil’s rule is simple: every class at 80 or above, and a grade check with him ' +
+      'every Sunday. So this asks you once a day — asks, never forces — and keeps a streak of the days ' +
+      'you answered, so by Sunday there is real data instead of one panicked guess.</p>' +
+      '<div class="banner love"><span class="ic">' + ICON.heart + '</span><div>' +
+      'And the point of the daily ask is not to catch you out. It is so a bad grade gets noticed in week two ' +
+      'while it is still fixable, instead of in week nine when it is not.</div></div>' +
+      addForm() +
+      '</section>';
+  }
+
+  function addForm() {
+    return '<form data-form="addclass" class="row wrap" style="gap:8px;margin-top:10px">' +
+      '<input name="name" maxlength="50" placeholder="Class name, e.g. Biology" required style="flex:1;min-width:160px">' +
+      '<input name="target" type="number" min="1" max="100" inputmode="numeric" value="80" aria-label="Target %" style="width:84px">' +
+      '<button class="btn primary" type="submit">Add</button></form>';
+  }
+
+  /* ---------------- the streak row ---------------- */
+  function gradeStreakRow(v, date) {
+    const wk = G.week(v.key, date);
+    const st = G.streak(v.key, date);
+    const bst = G.best(v.key);
+    const dots = wk.map(function (d) {
+      return '<div class="daydot grade' + (d.on ? ' on' : '') + (d.today ? ' today' : '') + '">' +
+        '<span class="l">' + h.shortDate(d.date).charAt(0) + '</span>' +
+        '<span class="d">' + (d.on ? ICON.check : '') + '</span></div>';
+    }).join('');
+    return '<section class="card tight streaky">' +
+      '<div class="row" style="align-items:baseline"><div class="eyebrow" style="flex:1">Grade streak</div>' +
+      '<span class="bigstreak">' + st + '</span><span class="xs dim" style="margin-left:6px">day' +
+        (st === 1 ? '' : 's') + (bst > st ? ' · best ' + bst : '') + '</span></div>' +
+      '<div class="daydots">' + dots + '</div>' +
+      '<p class="xs dim" style="margin-top:8px">A day counts when you answered — and "nothing changed" counts. ' +
+      'That is the whole reason this is keepable.</p></section>';
+  }
+
+  /* ---------------- Sunday ---------------- */
+  function checkDayCard(v, date) {
+    const isCheck = G.isCheckDay(date);
+    const chk = G.weekCheck(v.key, date);
+    const vd = chk.verdict;
+    if (!isCheck) {
+      const n = G.daysToCheck(date);
+      return '<section class="card tight"><div class="row" style="align-items:baseline">' +
+        '<div class="eyebrow" style="flex:1">Grade check with Danil</div>' +
+        '<b class="num">' + (n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days') + '</b></div>' +
+        '<p class="small muted" style="margin:6px 0 0">' +
+          chk.answeredDays + ' of the last 7 days answered' +
+          (chk.newMarks ? ' · ' + chk.newMarks + ' new mark' + (chk.newMarks === 1 ? '' : 's') + ' this week' : ' · no new marks yet') +
+        '</p></section>';
+    }
+    return '<section class="card accent">' +
+      '<div class="eyebrow">Sunday · grade check</div><h2>' + esc(vd.head) + '</h2>' +
+      '<p class="small">' + esc(vd.body) + '</p>' +
+      '<div class="grid3" style="margin-top:10px">' +
+        tile('Answered', chk.answeredDays + '/7', 'days this week') +
+        tile('Average', chk.snapshot.average == null ? '—' : chk.snapshot.average + '%', chk.snapshot.known + ' of ' + chk.snapshot.total + ' classes') +
+        tile('Under 80', String(chk.snapshot.below.length), chk.snapshot.below.length ? 'needs a plan' : 'all clear') +
+      '</div>' +
+      (chk.up.length || chk.down.length
+        ? '<div class="eyebrow" style="margin-top:12px">Movement this week</div>' +
+          chk.up.concat(chk.down).map(function (m) {
+            return '<div class="moverow ' + (m.delta > 0 ? 'up' : 'down') + '">' +
+              '<span class="nm">' + esc(m.name) + '</span>' +
+              '<span class="dl num">' + (m.delta > 0 ? '+' : '') + m.delta + '</span>' +
+              '<span class="pc num">' + m.pct + '%</span></div>';
+          }).join('')
+        : '<p class="xs dim" style="margin-top:10px">No class moved this week.</p>') +
+      '</section>';
+  }
+
+  /* ---------------- the daily ask ---------------- */
+  function askCard(v, date) {
+    const answered = G.answered(v.key, date);
+    const mine = G.classes(v.key);
+    const todays = (v.data.grades || {})[date] || {};
+    if (answered) {
+      const n = todays.marks ? Object.keys(todays.marks).length : 0;
+      return '<section class="card tight done"><div class="row" style="align-items:center">' +
+        '<span class="pill good">' + ICON.check + 'Answered</span>' +
+        '<p class="small" style="flex:1;margin:0 0 0 10px">' +
+          (n ? n + ' grade' + (n === 1 ? '' : 's') + ' in for today. Streak is safe.' : 'Logged as no change. Streak is safe.') +
+        '</p>' +
+        '<button class="linkbtn" data-act="grade-redo">Change it</button></div></section>';
+    }
+    return '<section class="card">' +
+      '<div class="eyebrow">Today’s ask</div><h2>Anything move today?</h2>' +
+      '<p class="small muted">Only fill in what you actually know. Blank is fine — the app would rather have ' +
+      'three real numbers than six invented ones.</p>' +
+      '<form data-form="gradelog">' +
+        mine.map(function (c) {
+          const last = G.latest(v.key, c.id, date);
+          return '<div class="field inline"><label for="g_' + c.id + '">' + esc(c.name) +
+            (last ? '<span class="xs dim"> · last ' + last.pct + '% on ' + h.shortDate(last.date) + '</span>' : '') +
+            '</label><input id="g_' + c.id + '" name="' + c.id + '" type="number" min="0" max="100" step="0.1" ' +
+            'inputmode="decimal" placeholder="' + (last ? last.pct : '%') + '"></div>';
+        }).join('') +
+        '<button class="btn primary full" type="submit">Save what I put in</button>' +
+      '</form>' +
+      '<button class="btn full" data-act="grade-nochange" style="margin-top:10px">Nothing changed today</button>' +
+      '<p class="xs dim" style="margin-top:8px">That button keeps the streak without you making anything up. It is not cheating, it is the point.</p>' +
+      '</section>';
+  }
+
+  /* ---------------- where every class stands ---------------- */
+  function snapshotCard(v, date) {
+    const snap = G.snapshot(v.key, date);
+    if (!snap.rows.length) return '';
+    return '<section class="card">' +
+      '<header><div><div class="eyebrow">Every class</div><h2>' +
+        (snap.average == null ? 'Nothing in yet' : 'Averaging ' + snap.average + '%') + '</h2></div>' +
+        (snap.allClear ? '<span class="pill good">' + ICON.check + 'All above 80</span>' : '') +
+      '</header>' +
+      '<div class="banner ' + (snap.allClear ? 'good' : snap.below.length ? 'warning' : 'neutral') + '">' +
+        '<span class="ic">' + (snap.allClear ? ICON.check : ICON.info) + '</span><div>' +
+        esc(G.encourage(v.key, date)) + '</div></div>' +
+      snap.rows.map(classRow).join('') +
+      '</section>';
+  }
+
+  function classRow(r) {
+    const b = r.band;
+    const pct = r.pct == null ? null : r.pct;
+    const barW = pct == null ? 0 : Math.max(2, Math.min(100, pct));
+    return '<div class="classrow' + (b ? ' t-' + b.tone : ' t-none') + '">' +
+      '<div class="top"><span class="nm">' + esc(r.name) + '</span>' +
+      (b ? '<span class="pill ' + b.tone + '">' + esc(b.label) + '</span>' : '<span class="pill neutral">no grade yet</span>') +
+      '<span class="pc num">' + (pct == null ? '—' : pct + '%') + '</span></div>' +
+      '<div class="gbar"><i style="width:' + barW + '%"></i><u style="left:' + r.target + '%"></u></div>' +
+      '<div class="sub xs dim">' +
+        (pct == null ? 'Put a number in and this starts tracking.'
+          : (r.ok ? r.gap < 0 ? Math.abs(r.gap) + ' above the line' : 'exactly on the line'
+                  : r.gap + ' under the line') +
+            (r.delta != null ? ' · ' + (r.delta > 0 ? '+' : '') + r.delta + ' since last time' : '') +
+            (r.stale > 6 ? ' · last updated ' + r.stale + ' days ago' : '')) +
+      '</div></div>';
+  }
+
+  /* ---------------- getting back over the line ---------------- */
+  function fixCard(v, date) {
+    const snap = G.snapshot(v.key, date);
+    if (!snap.below.length) return '';
+    const worst = snap.worst;
+    const pl = G.plan(worst);
+    const sb = G.studyBlocks(v.key, date);
+    if (!pl) return '';
+    return '<section class="card">' +
+      '<div class="eyebrow">Getting ' + esc(pl.name) + ' back over 80</div>' +
+      '<h2>' + pl.gap + ' points, and a boring list</h2>' +
+      '<p class="small muted">Not a pep talk. These are the things that actually move a grade, in the order worth doing them.</p>' +
+      '<ol class="steps">' + pl.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
+      (sb.n ? '<div class="banner neutral"><span class="ic">' + ICON.info + '</span><div><b>' + sb.n +
+        ' study blocks this week.</b> ' + esc(sb.why) + '</div></div>' : '') +
+      (snap.below.length > 1 ? '<p class="small"><b>The other ' + (snap.below.length - 1) +
+        ' under 80 stay where they are this week.</b> That is on purpose. Spreading the time across all of them ' +
+        'is how none of them move.</p>' : '') +
+      '</section>';
+  }
+
+  /* ---------------- manage ---------------- */
+  function manageCard(mine) {
+    return '<section class="card tight"><div class="eyebrow">Your classes</div>' +
+      mine.map(function (c) {
+        return '<div class="row" style="align-items:center;margin:6px 0">' +
+          '<span style="flex:1">' + esc(c.name) + '</span>' +
+          '<span class="xs dim">target ' + (c.target || 80) + '%</span>' +
+          '<button class="iconbtn" data-act="del-class" data-id="' + c.id + '" aria-label="Remove ' + esc(c.name) + '">' + ICON.close + '</button>' +
+          '</div>';
+      }).join('') +
+      addForm() + '</section>';
+  }
+
+  /* ---------------- the other person's school ---------------- */
+  function partnerSchool(pk, date) {
+    const snap = G.snapshot(pk, date);
+    const st = G.streak(pk, date);
+    const name = S.DISPLAY[pk];
+    if (!snap.rows.length) return '';
+    return '<section class="card tight p-' + pk + '">' +
+      '<div class="row" style="align-items:baseline"><div class="eyebrow" style="flex:1">' + esc(name) + '’s classes</div>' +
+      '<span class="xs dim">' + (st ? st + '-day streak' : 'no streak') + '</span></div>' +
+      '<div class="grid3" style="margin-top:8px">' +
+        tile('Average', snap.average == null ? '—' : snap.average + '%', snap.known + ' classes') +
+        tile('Under 80', String(snap.below.length), snap.below.length ? 'see below' : 'all clear') +
+        tile('Answered', G.answered(pk, date) ? 'today' : 'not yet', 'the daily ask') +
+      '</div>' +
+      (snap.below.length
+        ? snap.below.map(function (r) {
+            return '<div class="moverow down" style="margin-top:6px"><span class="nm">' + esc(r.name) +
+              '</span><span class="dl xs">' + r.gap + ' under</span><span class="pc num">' + r.pct + '%</span></div>';
+          }).join('')
+        : '<p class="xs dim" style="margin-top:8px">Everything above the line.</p>') +
+      '<p class="xs dim" style="margin-top:8px">You both see this. It is for keeping each other honest, not for scoring points.</p>' +
+      '</section>';
+  }
+
+  function tile(k, val, note) {
+    return '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v num">' + esc(val) + '</div>' +
+      '<div class="n">' + esc(note) + '</div></div>';
+  }
+
+  /* ---------------- actions ---------------- */
+  Object.assign(U.acts, {
+    'grade-nochange': function () {
+      S.markNoGradeChange(ui.date);
+      render();
+      const st = G.streak(S.me().person, ui.date);
+      toast('Answered. Grade streak at ' + st + ' day' + (st === 1 ? '' : 's') + '.', 3500);
+    },
+    'grade-redo': function () { S.clearGradeDay(ui.date); render(); },
+    'del-class': function (t) {
+      const id = t.getAttribute('data-id');
+      const c = (S.me().classes || {})[id];
+      if (!c) return;
+      S.removeClass(id);
+      render();
+      toast(c.name + ' removed. Its marks are still in your history.', 4000);
+    }
+  });
+
+  Object.assign(U.forms, {
+    addclass: function (data, form) {
+      const id = S.addClass(data.name, data.target);
+      if (!id) { toast('Give it a name first.'); return; }
+      if (form) form.reset();
+      render();
+      toast(String(data.name).trim() + ' added.');
+    },
+    gradelog: function (data) {
+      const marks = {};
+      Object.keys(data).forEach(function (k) {
+        const raw = String(data[k]).trim();
+        if (raw === '') return;
+        const val = +raw;
+        if (!(val >= 0 && val <= 100)) return;
+        marks[k] = val;
+      });
+      if (!Object.keys(marks).length) {
+        toast('Nothing filled in. Use "nothing changed today" if that is the honest answer.', 5000);
+        return;
+      }
+      const n = S.logGrades(ui.date, marks);
+      render();
+      const snap = G.snapshot(S.me().person, ui.date);
+      const st = G.streak(S.me().person, ui.date);
+      toast(n + ' grade' + (n === 1 ? '' : 's') + ' saved · streak ' + st + ' day' + (st === 1 ? '' : 's') +
+        (snap.below.length ? ' · ' + snap.below.length + ' under 80' : ' · all above 80'), 5000);
     }
   });
 })(FIT.UI);
