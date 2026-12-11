@@ -49,6 +49,7 @@ FIT.UI = FIT.UI || {};
     letter: svg('<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3 7l9 6 9-6"/>'),
     trophy: svg('<path d="M8 4h8v4a4 4 0 0 1-8 0Z"/><path d="M8 5.5H5.5A2.5 2.5 0 0 0 8 10M16 5.5h2.5A2.5 2.5 0 0 1 16 10M10 12h4M12 12v4M8.5 20h7"/>'),
     pin: svg('<path d="M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>'),
+    pencil: svg('<path d="M16.5 3.8a2.1 2.1 0 0 1 3 3L8.3 18H5.2v-3.1Z"/>'),
     spark: svg('<path d="M12 2.5 13.8 9l6.5 1.8-6.5 1.8L12 19l-1.8-6.4L3.7 10.8 10.2 9 12 2.5Z"/>')
   };
 

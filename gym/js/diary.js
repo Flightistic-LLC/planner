@@ -56,13 +56,15 @@
         '</div>';
     };
 
-    return '<section class="card">' +
+    return '<section class="card sec-food">' +
       '<header><div><div class="eyebrow">Calories left today</div>' +
       '<h2>' + (b.over ? kk(-b.remaining) + ' over' : kk(b.remaining) + ' left') + '</h2></div>' +
       '<span class="pill ' + tone + '">' + (b.over ? ICON.alert : ICON.check) + b.pct + '%</span></header>' +
 
       '<div class="budget">' +
-        '<div class="bcell"><div class="k">Goal</div><div class="v num">' + kk(b.goal) + '</div></div>' +
+        '<button class="bcell tappable" data-act="sheet" data-v="caloriegoal" ' +
+          'aria-label="Change your calorie goal"><div class="k">Goal ' + ICON.pencil + '</div>' +
+          '<div class="v num">' + kk(b.goal) + '</div></button>' +
         '<div class="bop">−</div>' +
         '<div class="bcell"><div class="k">Food</div><div class="v num">' + kk(b.eaten) + '</div></div>' +
         '<div class="bop">+</div>' +

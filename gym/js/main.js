@@ -49,12 +49,54 @@ FIT.MAIN = (() => {
       e.preventDefault(); installEvent = e;
     });
 
+  /* ---------------------------------------------------------------------
+     Service-worker updates.
+
+     register('sw.js') on its own is not enough on GitHub Pages. The default
+     updateViaCache is 'imports', which lets the browser answer the worker's
+     own script from its HTTP cache -- Pages sends max-age=600, so for ten
+     minutes the browser never sees that a new worker exists. Meanwhile the
+     fetch handler is cache-first for assets, so the new index.html gets served
+     the old JS. The app looks un-updated and is in fact running a mix.
+
+     So: always fetch sw.js from the network, ask for an update check on every
+     load and whenever the app comes back to the foreground, and reload once
+     when a new worker takes control.
+  --------------------------------------------------------------------- */
+  let reloading = false;
+
+  function registerWorker() {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      try { reg.update(); } catch (e) { /* not fatal */ }
+
+      /* check again when she reopens the app from the home screen */
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') { try { reg.update(); } catch (e) {} }
+      });
+
+      /* and on a long-lived tab, once an hour */
+      setInterval(function () { try { reg.update(); } catch (e) {} }, 60 * 60 * 1000);
+    }).catch(function () { /* offline cache is a bonus, not a requirement */ });
+
+    /* A new worker has claimed this page: its caches are already rebuilt from
+       the network, but this page is still running the scripts it loaded with,
+       so reload once to pick them up.
+
+       Only when a worker was already in charge. On a first install the
+       controller goes from none to new, which fires this too -- reloading then
+       would restart the app underneath whoever is reading the welcome reel. */
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloading) return;
+      reloading = true;
+      location.reload();
+    });
+  }
+
     /* the worker exists to back the installed app, so only register it where
        this page is actually the installable app (it has the manifest) */
     if ('serviceWorker' in navigator && location.protocol !== 'file:' && document.querySelector('link[rel="manifest"]')) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function () { /* offline cache is a bonus, not a requirement */ });
-      });
+      window.addEventListener('load', function () { registerWorker(); });
     }
 
     startReminders();

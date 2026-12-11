@@ -64,14 +64,91 @@
     maybeAutoAdjust(v, sum);
 
     let out = syncBanner();
+    out += heroCard(v, sum);
     if (v.key === 'towne') out += loveCard(date);
     out += streakRow(v, date);
     out += checkInCard(v, sum);
     out += sum.locked ? lockedSummary() : summaryCard(v, sum);
     out += workoutCard(v);
     out += mealsCard(v);
+    if (v.key === 'towne') { out += petsCard(v); out += todayLetterCard(v); }
     out += partnerStrip(v);
     return out;
+  }
+
+  /* ---------------------------------------------------------------------
+     The hero. One glanceable, proud thing at the top of Today: how far
+     along she is, drawn as a ring, with the numbers that actually move.
+     Everything here was already in the app -- it was just set in grey 14px
+     body text three cards down, which is not where you put the single most
+     motivating fact someone owns.
+  --------------------------------------------------------------------- */
+  function heroCard(v, sum) {
+    const tr = sum.trend || {};
+    const prof = v.profile;
+    const total = prof.startWeight - prof.goalWeight;
+    const lost = tr.first && tr.last ? tr.first.w - tr.last.w : 0;
+    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(lost / total * 100))) : 0;
+    const left = tr.last ? tr.last.w - prof.goalWeight : total;
+    const streak = FIT.LOG.logStreak(ui.date, v.key);
+    const gym = gymStreak(v, ui.date);
+
+    /* ring geometry: r chosen so the circumference is a round-ish number */
+    const R = 52, C2 = 2 * Math.PI * R;
+    const dash = C2 * pct / 100;
+
+    return '<section class="goalhero ' + v.key + '">' +
+      '<div class="goalheroGlow" aria-hidden="true"></div>' +
+      '<div class="goalheroTop">' +
+        '<div class="ghRingWrap">' +
+          '<svg class="ghRing" viewBox="0 0 128 128" role="img" aria-label="' + pct + ' percent of the way to your goal">' +
+            '<circle class="ghTrack" cx="64" cy="64" r="' + R + '"></circle>' +
+            '<circle class="ghFill" cx="64" cy="64" r="' + R + '" ' +
+              'stroke-dasharray="' + dash.toFixed(1) + ' ' + (C2 - dash).toFixed(1) + '" ' +
+              'style="--c:' + C2.toFixed(1) + ';--d:' + dash.toFixed(1) + '"></circle>' +
+          '</svg>' +
+          '<div class="ghRingMid"><b class="num countup">' + pct + '</b><span>%</span>' +
+            '<em>to goal</em></div>' +
+        '</div>' +
+        '<div class="goalheroFacts">' +
+          '<div class="goalheroBig num">' + (lost >= 0 ? lb(lost) : lb(-lost)) +
+            '<span class="u"> lb ' + (lost >= 0 ? 'down' : 'up') + '</span></div>' +
+          '<div class="goalheroSub">' + (left > 0.05
+            ? lb(left) + ' lb to ' + Math.round(prof.goalWeight)
+            : 'You are at your goal.') + '</div>' +
+          '<div class="goalheroChips">' +
+            chip(ICON.flame, streak, streak === 1 ? 'day logged' : 'days logged', streak > 0, 'ghFlame') +
+            chip(ICON.dumbbell, gym, gym === 1 ? 'day moved' : 'days moved', gym > 0) +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="goalheroBar"><span style="width:' + pct + '%"></span></div>' +
+      '<div class="goalheroScale"><span>' + Math.round(prof.startWeight) + '</span>' +
+        '<span class="now num">' + (tr.last ? lb(tr.last.w) : lb(prof.startWeight)) + ' lb now</span>' +
+        '<span>' + Math.round(prof.goalWeight) + '</span></div>' +
+    '</section>';
+  }
+
+  /* A zero is not worth a number. "0 days logged" reads like a scoreboard
+     she is losing on; "start today" is the same fact pointed forwards. */
+  function chip(icon, n, label, lit, extra) {
+    return '<span class="ghChip' + (lit ? ' lit' : '') + (extra ? ' ' + extra : '') + '">' + icon +
+      (n > 0 ? '<b class="num">' + n + '</b> ' + esc(label) : '<b>start today</b>') + '</span>';
+  }
+
+  /* consecutive days ending today with a session marked done */
+  function gymStreak(v, dateStr) {
+    let n = 0;
+    for (let i = 0; i < 400; i++) {
+      const d = N.addDays(dateStr, -i);
+      const rec = v.data.days[d];
+      const done = rec && rec.workout && rec.workout.done;
+      if (done) { n++; continue; }
+      /* today not yet done does not break a streak that is still live */
+      if (i === 0) continue;
+      break;
+    }
+    return n;
   }
 
   /* The week at a glance: a filled dot is a day with the diary used. */
@@ -117,7 +194,7 @@
     const rec = v.rec;
     const logged = rec.w > 0;
     const tr = sum.trend;
-    return '<section class="card">' +
+    return '<section class="card sec-weigh">' +
       '<header><div><div class="eyebrow">Today’s check-in</div>' +
       '<h2>' + (logged ? 'Weight logged' : 'Step on the scale') + '</h2></div>' +
       (logged ? '<span class="pill good">' + ICON.check + 'Done</span>' : '<span class="pill warning">' + ICON.alert + 'Required</span>') +
@@ -147,7 +224,7 @@
   function summaryCard(v, sum) {
     const ver = sum.verdict, tr = sum.trend, proj = sum.projection, adj = sum.adjustment;
     const gap = ver.delta;
-    let out = '<section class="card">' +
+    let out = '<section class="card sec-summary">' +
       '<header><div><div class="eyebrow">Daily summary</div><h2>' + esc(ver.label) + '</h2></div>' +
       '<span class="pill ' + ver.tone + '">' + (TONE_ICON[ver.tone] || ICON.info) + esc(ver.label) + '</span></header>';
 
@@ -219,7 +296,7 @@
 
     if (s.home) return homeWorkoutCard(v, s, done, completed);
 
-    let out = '<section class="card">' +
+    let out = '<section class="card sec-move">' +
       '<header><div><div class="eyebrow">' + (s.kind === 'rest' ? 'Rest day' : 'Gym · ' + mins(s.totalMinutes)) + '</div>' +
       '<h2>' + esc(s.focusLabel) + '</h2></div>' +
       (done ? '<span class="pill good">' + ICON.check + 'Done</span>' : '') + '</header>' +
@@ -261,7 +338,7 @@
      overrides these — and the card says why instead of just refusing. */
   function homeWorkoutCard(v, s, done, completed) {
     const w = s.why;
-    let out = '<section class="card home">' +
+    let out = '<section class="card home sec-move">' +
       '<header><div><div class="eyebrow">At home \u00b7 ' + mins(s.totalMinutes) + ' \u00b7 no gym</div>' +
       '<h2>' + esc(s.homePlan) + '</h2></div>' +
       (done ? '<span class="pill good">' + ICON.check + 'Done</span>' : '') + '</header>' +
@@ -320,8 +397,9 @@
       (b.minutes ? '<span class="bm">' + b.minutes + ' min</span>' : '') + '</div>';
     if (b.adjusted) out += '<div class="note">Includes +' + b.adjusted + ' min added by the coach after a stalled week.</div>';
     if (b.kind === 'home' && b.items && b.items.length) {
-      out += b.items.map(function (it) {
-        return '<div class="ex"><div class="body"><div class="nm ttl">' + esc(it.name) + '</div>' +
+      out += b.items.map(function (it, i) {
+        return '<div class="ex numbered"><span class="ghExn num">' + (i + 1) + '</span>' +
+          '<div class="body"><div class="nm ttl">' + esc(it.name) + '</div>' +
           '<div class="pr">' + esc(it.detail) + '</div></div></div>';
       }).join('');
     } else if (b.items && b.items.length) {
@@ -361,7 +439,7 @@
     const plan = v.meals, rec = v.rec, eaten = rec.meals || {};
     const done = ['b', 'l', 'd'].filter(function (m) { return eaten[m]; }).length;
 
-    let out = '<section class="card">' +
+    let out = '<section class="card sec-food">' +
       '<header><div><div class="eyebrow">Food · ' + done + ' of 3 logged</div>' +
       '<h2>' + kk(plan.totals.kcal) + ' kcal · ' + Math.round(plan.totals.p) + ' g protein</h2></div>' +
       '<span class="pill ' + (done === 3 ? 'good' : done ? 'warning' : 'neutral') + '">' + done + '/3</span></header>' +
@@ -1024,6 +1102,25 @@
      ======================================================================= */
 
   /* ---------------- the letters, kept ---------------- */
+  /* Today's letter, on Today. The full library lives on the Us tab, but the
+     one that matters is the one waiting right now -- and on day one, with
+     nothing logged yet, it is the only thing in the app written for her. */
+  function todayLetterCard(v) {
+    if (v.key !== 'towne' || !FIT.REELS || !FIT.LETTERS) return '';
+    const day = FIT.REELS.letterDay(v.key, ui.date);
+    const read = (v.data.letters || {})[day];
+    return '<section class="card love letterping' + (read ? ' read' : '') + '">' +
+      '<header><div><div class="eyebrow">From Danil</div>' +
+      '<h2>' + (read ? 'Letter ' + day : 'Letter ' + day + ' is waiting') + '</h2></div>' +
+      (read ? '' : '<span class="pill love">new</span>') + '</header>' +
+      '<p class="small muted" style="margin:0 0 10px">' +
+      (read ? 'You have read this one. It is not going anywhere.'
+            : day === 1 ? 'He wrote this one for today, before you have done a single thing.'
+            : 'One a day, every day you show up.') + '</p>' +
+      '<button class="btn primary full" data-act="read-letter" data-v="' + day + '">' +
+        ICON.letter + (read ? ' Read it again' : ' Open it') + '</button></section>';
+  }
+
   function lettersCard(v) {
     if (v.key !== 'towne' || !FIT.REELS || !FIT.LETTERS) return '';
     const date = ui.date;
@@ -1045,6 +1142,48 @@
           (keys.length > 40 ? '<p class="xs dim" style="margin-top:6px">Showing the 40 most recent.</p>' : '')
         : '') +
       '</section>';
+  }
+
+  /* ---------------- Georgia and Oliver ---------------- */
+  function petsCard(v) {
+    if (!FIT.PETS || v.key !== 'towne') return '';
+    const P = FIT.PETS;
+    const st = P.state(v.key, ui.date);
+    const pillTone = st.alive
+      ? (st.status === 'worried' ? 'warning' : 'good')
+      : (st.status === 'coming-back' ? 'warning' : 'neutral');
+    const pillText = st.alive
+      ? (st.status === 'worried' ? st.graceLeft + ' day' + (st.graceLeft === 1 ? '' : 's') + ' of slack'
+         : st.run > 0 ? st.run + '-day streak' : 'awake')
+      : (st.status === 'coming-back' ? st.run + ' of ' + st.REVIVE : 'asleep');
+
+    let out = '<section class="card sec-pets pets' + (st.alive ? '' : ' out') + '">' +
+      '<header><div><div class="eyebrow">Your dogs</div><h2>Georgia &amp; Oliver</h2></div>' +
+      '<span class="pill ' + pillTone + '">' + pillText + '</span></header>' +
+      '<div class="dogyard">' +
+        P.DOGS.map(function (d) {
+          return '<div class="dogbox"><div class="dogname">' + esc(d.name) + '</div>' +
+            P.dog(d, st) + '</div>';
+        }).join('') +
+      '</div>' +
+      '<p class="small" style="margin:10px 0 0">' + esc(P.message(st)) + '</p>';
+
+    /* the comeback bar, only while they are out */
+    if (!st.alive) {
+      const pct = Math.round(st.run / st.REVIVE * 100);
+      out += '<div class="pbar" style="margin-top:10px"><span style="width:' + pct + '%"></span></div>' +
+        '<div class="row" style="justify-content:space-between;margin-top:5px">' +
+          '<span class="xs dim">' + st.run + ' of ' + st.REVIVE + ' days back</span>' +
+          '<span class="xs dim">' + st.reviveLeft + ' to go</span></div>';
+    } else if (st.status === 'worried' || st.status === 'waiting') {
+      out += '<p class="xs dim" style="margin-top:8px">A weight, a meal, a workout, a grade \u2014 anything counts. ' +
+        'They are not marking the day, only noticing you turned up.</p>';
+    }
+
+    out += '<p class="xs dim" style="margin-top:8px">They go to sleep after ' + st.GRACE +
+      ' missed days in a row, and ' + st.REVIVE + ' days in a row wakes them.</p>' +
+      '</section>';
+    return out;
   }
 
   /* ---------------- replay today's reel ---------------- */
@@ -1496,6 +1635,13 @@
       '<div class="card tight"><div class="eyebrow">Replay</div>' +
       '<button class="btn sm" data-act="replay-welcome">Show the welcome screen again</button></div>' +
 
+      '<div class="card tight"><div class="eyebrow">Version</div>' +
+      '<p class="small" style="margin:6px 0">This phone is running build <b class="num">' +
+      esc(window.FIT_BUILD || 'unknown') + '</b>. Both phones should show the same one. ' +
+      'If one is behind, it is still holding an older copy \u2014 tap below, or close the app ' +
+      'completely and reopen it.</p>' +
+      '<button class="btn sm" data-act="check-update">Check for an update</button></div>' +
+
       '<p class="xs dim" style="margin-top:14px">Built by Danil, for Danil and Towne. ' +
       'Health figures from CDC and other named sources — see Sources in the Food or Progress tab. ' +
       'This is a planner, not medical advice; a real doctor beats an app every time.</p>';
@@ -1633,7 +1779,24 @@
       void slide;
     },
     'replay-reel': function () { U.replayReel('daily'); },
-    'replay-welcome': function () { U.replayReel('welcome'); },
+
+    'check-update': function (t) {
+      t.disabled = true;
+      const old = t.textContent;
+      t.textContent = 'Checking\u2026';
+      const done = function (msg) { t.disabled = false; t.textContent = old; toast(msg); };
+      if (!('serviceWorker' in navigator)) { done('This browser has no offline cache, so it is always current.'); return; }
+      navigator.serviceWorker.getRegistration().then(function (reg) {
+        if (!reg) { done('No offline copy on this device \u2014 you are already loading it fresh.'); return; }
+        return reg.update().then(function () {
+          /* if a newer worker is installing or waiting, the reload in main.js
+             takes over as soon as it claims the page */
+          if (reg.installing || reg.waiting) { t.textContent = 'Update found \u2014 reloading\u2026'; return; }
+          done('Already up to date \u2014 build ' + (window.FIT_BUILD || '?') + '.');
+        });
+      }).catch(function () { done('Could not check \u2014 no signal?'); });
+    },
+    'replay-welcome': function () { ui.sheet = null; render(); U.replayReel('welcome'); },
 
     'save-gym-spot': function (t) {
       t.disabled = true;
@@ -1685,7 +1848,6 @@
     'notify-off': function () { S.setPref('notify', false); render(); },
     'install': function () { FIT.MAIN.install(); },
     'retry-sync': function () { S.startSync(); toast('Reconnecting…'); },
-    'replay-welcome': function () { S.me().seen.welcome = 0; S.touch(); ui.sheet = null; render(); },
     'reset-adjust': function () {
       const d = S.me();
       d.adjust = { kcal: 0, cardio: 0, at: null, reason: '', history: d.adjust.history || [] };
