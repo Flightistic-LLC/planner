@@ -1,75 +1,254 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Danil &amp; Towne</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A gym, meal and weight planner for two people who keep each other accountable. Built on CDC guidance.">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)">
-
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png" sizes="192x192">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Danil &amp; Towne">
-
-<link rel="stylesheet" href="app.css">
-
-<!-- Firebase project. A web apiKey is a public identifier, not a secret:
-     what actually protects the data are the Firestore rules plus the two
-     sign-ins (Settings → Sync shows the exact rules to paste). -->
-<script>
-window.FIREBASE_CONFIG = {
-  apiKey: "AIzaSyApREtks0Wm__YKf4Iwr2L7wPghxYoQ9JM",
-  authDomain: "planner-2470d.firebaseapp.com",
-  projectId: "planner-2470d",
-  storageBucket: "planner-2470d.firebasestorage.app",
-  messagingSenderId: "14214578266",
-  appId: "1:14214578266:web:bb24f3aff82019cad7d863"
-};
-</script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Towne — a few things</title>
+<meta name="robots" content="noindex">
+<style>
+  :root{
+    --page:#f7f6f3; --card:#fff; --ink:#15140f; --ink2:#55534c; --ink3:#67655f;
+    --line:rgba(21,20,15,.10); --accent:#2366c4; --warm:#b63f74; --warmbg:#fceef4;
+    --note:#f2f1ee;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --page:#0e0e0d; --card:#1a1a19; --ink:#f1efea; --ink2:#c2c0b8; --ink3:#908e88;
+      --line:rgba(255,255,255,.12); --accent:#4a93ea; --warm:#e87ba4; --warmbg:#2b1a22;
+      --note:#232321; }
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--page); color:var(--ink); min-height:100dvh;
+    font:16px/1.62 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    display:flex; justify-content:center;
+    padding:26px 16px calc(34px + env(safe-area-inset-bottom));
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{width:100%;max-width:470px}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:18px;
+    padding:26px 22px; box-shadow:0 1px 2px rgba(0,0,0,.04),0 18px 44px -28px rgba(0,0,0,.4);
+  }
+  .eyebrow{
+    font-size:.67rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--ink3);
+  }
+  h1{font-size:1.46rem; line-height:1.22; letter-spacing:-.02em; margin:8px 0 16px}
+  h2{
+    font-size:.72rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase;
+    color:var(--ink3); margin:0 0 9px;
+  }
+  p{margin-bottom:12px; color:var(--ink2)}
+  p.lead{color:var(--ink)}
+  p:last-child{margin-bottom:0}
+  strong{color:var(--ink); font-weight:650}
+  section{border-top:1px solid var(--line); margin-top:22px; padding-top:20px}
+  .safe{
+    background:var(--warmbg); border-radius:13px; padding:13px 14px; margin:14px 0 4px;
+    color:var(--warm); font-weight:600; font-size:.9rem; line-height:1.5;
+  }
+  .note{background:var(--note); border-radius:13px; padding:13px 14px; margin:12px 0 0;
+    font-size:.88rem; color:var(--ink2)}
+  ul.gifts{list-style:none; margin:10px 0 0}
+  ul.gifts li{
+    padding:9px 0 9px 20px; border-bottom:1px solid var(--line); position:relative;
+    color:var(--ink); font-size:.95rem;
+  }
+  ul.gifts li:last-child{border-bottom:0}
+  ul.gifts li::before{content:""; position:absolute; left:3px; top:17px; width:6px; height:6px;
+    border-radius:50%; background:var(--warm); opacity:.6}
+  ul.gifts li em{font-style:normal; color:var(--ink3); font-size:.88rem}
+  ol.picks{list-style:none; counter-reset:p; margin:10px 0 0}
+  ol.picks li{
+    counter-increment:p; position:relative; padding:10px 0 10px 34px; color:var(--ink);
+    font-size:.96rem; border-bottom:1px solid var(--line);
+  }
+  ol.picks li:last-child{border-bottom:0}
+  ol.picks li::before{
+    content:counter(p); position:absolute; left:0; top:10px; width:22px; height:22px;
+    border-radius:50%; background:var(--accent); color:#fff; font-size:.72rem;
+    font-weight:800; display:grid; place-items:center;
+  }
+  .by{
+    margin-top:14px; border:1px dashed var(--line); border-radius:13px; padding:12px 14px;
+  }
+  .by .k{font-size:.67rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3)}
+  .by .v{font-size:1rem;font-weight:700;margin-top:3px;color:var(--ink)}
+  .by .n{font-size:.84rem;color:var(--ink2);margin-top:6px;line-height:1.5}
+  .reach{border:1px dashed var(--line); border-radius:13px; padding:13px 14px; margin-top:14px}
+  .reach .k{font-size:.67rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3)}
+  .reach .v{margin-top:5px}
+  .reach .v a{
+    display:block; font-size:1.04rem; font-weight:700; color:var(--accent);
+    text-decoration:none; word-break:break-word; padding:3px 0;
+  }
+  .reach .v a:active{opacity:.6}
+  .reach .v .or{
+    display:block; font-size:.78rem; font-weight:600; color:var(--ink3);
+    text-transform:uppercase; letter-spacing:.07em; margin:2px 0;
+  }
+  button{
+    font:inherit; cursor:pointer; width:100%; border-radius:12px; padding:13px 16px;
+    font-weight:650; border:1px solid var(--line); background:transparent; color:var(--ink);
+    margin-top:10px; transition:transform .12s cubic-bezier(.16,1,.3,1);
+  }
+  button:active{transform:scale(.98)}
+  button.primary{background:var(--accent); color:#fff; border-color:transparent}
+  .ok{color:var(--accent); font-weight:650; font-size:.87rem; margin-top:9px; display:none}
+  .ok.show{display:block}
+  .foot{font-size:.8rem; color:var(--ink3); margin-top:22px; line-height:1.55; text-align:center}
+  /* white on the lighter dark-mode accent is only 3.16:1; dark ink on it is 6.1:1.
+     Must come after button.primary above, or source order undoes it. */
+  @media (prefers-color-scheme:dark){
+    button.primary{color:#0d0d0c}
+  }
+</style>
 </head>
 <body>
-<div id="app"><div class="login"><div class="box" style="text-align:center"><p class="muted">Loading&hellip;</p></div></div></div>
-<div id="reelHost"></div>
-<div id="toastHost" aria-live="polite"></div>
+<div class="wrap">
+  <div class="card">
+    <div class="eyebrow">Gym &amp; meal planner</div>
+    <h1>A few things to sort out</h1>
 
-<noscript><p style="padding:24px">This planner needs JavaScript.</p></noscript>
+    <p class="lead">Hi Towne — it's Danil.</p>
 
-<!-- data and formulas -->
-<script>window.FIT_BUILD = "8 \u00b7 11 Dec 2026";</script>
-  <script src="js/cdc.js"></script>
-<script src="js/foods.js"></script>
-<script src="js/pantrydb.js"></script>
-<script src="js/exercises.js"></script>
-<script src="js/nutrition.js"></script>
-<script src="js/program.js"></script>
-<script src="js/coach.js"></script>
-<script src="js/grades.js"></script>
-<script src="js/letters.js"></script>
-<script src="js/geo.js"></script>
-<!-- state, sync, identity -->
-<script src="js/store.js"></script>
-<script src="js/grocery.js"></script>
-<script src="js/log.js"></script>
-<script src="js/scan.js"></script>
-<script src="js/vision.js"></script>
-<script src="js/auth.js"></script>
-<!-- presentation -->
-<script src="js/charts.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/views.js"></script>
-<script src="js/diary.js"></script>
-<script src="js/reel.js"></script>
-<script src="js/reels.js"></script>
-  <script src="js/pets.js"></script>
-<script src="js/main.js"></script>
+    <p>I understand you want to break up without talking to me about it first.
+       I'm not going to fight you on it or ask you to explain yourself. But there
+       are a few practical things that are still mine to sort out with you, and
+       I'd rather you heard them from me than found out later.</p>
+
+    <section>
+      <h2>1 · This planner</h2>
+      <p>I've paused it. I pay for it daily and I can't keep doing that while
+         we're not speaking.</p>
+      <div class="safe">
+        Nothing of yours has been deleted. Every weigh-in, every logged meal and all 365 letters is still exactly where you
+        left it. Download your own copy right now with the button below — it
+        never leaves your phone.
+      </div>
+      <button class="primary" id="dl">Download my data</button>
+      <div class="ok" id="ok"></div>
+    </section>
+
+    <section>
+      <h2>2 · Your Claude Pro</h2>
+      <p>I've cancelled the subscription. It stays active until it runs out next
+         month, and after that the account goes back to the free plan.</p>
+      <p><strong>If there's anything in there you want to keep, export it before
+         then.</strong> Projects, chats, anything you've saved.</p>
+    </section>
+
+    <section>
+      <h2>3 · Your Christmas presents</h2>
+      <p>I'd already bought these for you. They're yours — I'm not keeping them
+         and I'm not holding them over you.</p>
+      <ul class="gifts">
+        <li>Hatch alarm clock</li>
+        <li>AirPods</li>
+        <li>Detangler</li>
+        <li>Tanner</li>
+        <li>Darry Ring promise ring</li>
+        <li>Shark face mask</li>
+        <li>Eyelash glue <em>— the kind that conditions your natural lashes</em></li>
+        <li>Hair removal cream</li>
+        <li>An assortment of candy</li>
+        <li>Carolina Herrera perfume</li>
+        <li>A sweater <em>— from Dick's</em></li>
+        <li>A few other smaller things</li>
+      </ul>
+      <p style="margin-top:14px">Pick whichever is easiest for you. You don't have
+         to explain the choice, and you don't have to see me for any of them:</p>
+      <ol class="picks">
+        <li>I hand them to you</li>
+        <li>I ship them to you</li>
+        <li>I donate them to charity</li>
+      </ol>
+      <div class="by">
+        <div class="k">I need an answer by</div>
+        <div class="v">Thursday 18 December, end of day</div>
+        <div class="n">If I don't hear anything by then I'll ship everything to
+          your house, in your name. That's the default so this doesn't drag on
+          for either of us — it isn't a threat.</div>
+      </div>
+    </section>
+
+    <section>
+      <div class="reach">
+        <div class="k">Where to reach me</div>
+        <div class="v"><a href="tel:+17185785375">(718) 578-5375</a><span class="or">or</span><a href="mailto:danilb@heyvacay.co">danilb@heyvacay.co</a></div>
+      </div>
+      <p class="note">That's everything. I'm not going to message you about any
+        of this again, and I'm not going to make it difficult. I hope you're
+        okay, and I mean that.</p>
+    </section>
+  </div>
+  <p class="foot">Your data is paused, not deleted.</p>
+</div>
+
+<script>
+/* Reads only this browser's own saved copy and hands it back as a file.
+   Nothing is uploaded, and nothing here can reach anyone else's data. */
+(function () {
+  /* Scan by prefix rather than a fixed list: a hardcoded list silently misses
+     anything the app added later, and this is her one chance to take it with
+     her. Passcodes are left behind on purpose. */
+  var PREFIXES = ["fit:dt1:"], SKIP = [":pc:"];
+  var KEYS = (function () {
+    var out = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k) continue;
+        var want = PREFIXES.some(function (p) { return k.indexOf(p) === 0; });
+        var drop = SKIP.some(function (p) { return k.indexOf(p) >= 0; });
+        if (want && !drop) out.push(k);
+      }
+    } catch (e) { /* storage blocked */ }
+    return out;
+  })();
+
+  var btn = document.getElementById('dl'), ok = document.getElementById('ok');
+  btn.addEventListener('click', function () {
+    var out = { app: "Gym planner", savedOn: new Date().toISOString(), data: {} };
+    var found = 0;
+    for (var i = 0; i < KEYS.length; i++) {
+      try {
+        var v = localStorage.getItem(KEYS[i]);
+        if (v !== null) { out.data[KEYS[i]] = v; found++; }
+      } catch (e) { /* keep going */ }
+    }
+    if (!found) {
+      ok.textContent = 'Nothing saved on this phone \u2014 your copy may be on another device.';
+      ok.className = 'ok show';
+      return;
+    }
+    try {
+      var blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = "gym-planner-backup.json";
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      ok.textContent = 'Saved. Keep that file \u2014 it restores everything.';
+      ok.className = 'ok show';
+    } catch (e) {
+      ok.textContent = 'Could not save the file here. Try opening this page in Safari or Chrome.';
+      ok.className = 'ok show';
+    }
+  });
+
+  /* Retire the installed app, so the old cached copy stops opening instead of this. */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(function (rs) {
+      rs.forEach(function (r) { r.unregister(); });
+    }).catch(function () {});
+  }
+  if (window.caches && caches.keys) {
+    caches.keys().then(function (ks) {
+      ks.forEach(function (k) { caches.delete(k); });
+    }).catch(function () {});
+  }
+})();
+</script>
 </body>
 </html>

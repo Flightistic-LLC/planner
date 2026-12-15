@@ -1,67 +1,29 @@
-/* Service worker: cache the app shell so the planner opens and works with no
-   signal. Firebase traffic always goes to the network. */
-const CACHE = 'dt-fit-v8';
-const SHELL = [
-  './', 'index.html', 'app.css', 'manifest.webmanifest',
-  'js/cdc.js', 'js/foods.js', 'js/pantrydb.js', 'js/exercises.js', 'js/grades.js', 'js/letters.js', 'js/geo.js', 'js/nutrition.js', 'js/program.js',
-  'js/coach.js', 'js/grocery.js', 'js/log.js', 'js/scan.js', 'js/vision.js', 'js/store.js', 'js/auth.js', 'js/charts.js', 'js/ui.js', 'js/views.js', 'js/diary.js', 'js/reel.js', 'js/reels.js', 'js/pets.js', 'js/main.js',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
-];
+/* ---------------------------------------------------------------------------
+   Tombstone worker.
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE)
-      .then((c) => Promise.allSettled(SHELL.map((u) => c.add(new Request(u, { cache: 'reload' })))))
-      .then(() => self.skipWaiting())
-  );
-});
+   The gym planner was an installed PWA, so her phone has a service worker that
+   answers from cache. Replacing index.html alone would not reach her: the old
+   worker would keep serving the old app, offline and indefinitely.
+
+   A service worker can only be replaced by another service worker at the same
+   URL. So this one takes over, deletes every cache the old one made, stops
+   controlling the page, and unregisters itself. After it has run once, the
+   browser is back to fetching this site normally, and the notice is what loads.
+
+   Nothing here touches localStorage or IndexedDB. Her saved data stays on the
+   phone, which is what lets the notice page hand it back to her.
+   --------------------------------------------------------------------------- */
+self.addEventListener('install', (e) => { self.skipWaiting(); });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((k) => caches.delete(k)));
+    await self.clients.claim();
+    await self.registration.unregister();
+    const clients = await self.clients.matchAll({ type: 'window' });
+    clients.forEach((c) => { try { c.navigate(c.url); } catch (err) { /* older browsers */ } });
+  })());
 });
 
-self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-
-  /* never cache Firebase or anything cross-origin we did not precache */
-  if (url.origin !== location.origin) return;
-
-  /* navigations: network first so an update lands, cache as the fallback */
-  if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put('index.html', copy));
-        return res;
-      }).catch(() => caches.match('index.html').then((r) => r || caches.match('./')))
-    );
-    return;
-  }
-
-  /* assets: cache first, refresh in the background */
-  e.respondWith(
-    caches.match(req).then((hit) => {
-      const net = fetch(req).then((res) => {
-        if (res && res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
-        return res;
-      }).catch(() => hit);
-      return hit || net;
-    })
-  );
-});
-
-self.addEventListener('notificationclick', (e) => {
-  e.notification.close();
-  e.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      for (const c of list) if ('focus' in c) return c.focus();
-      return self.clients.openWindow('./');
-    })
-  );
-});
+/* Everything goes to the network from here on. No fetch handler on purpose. */
